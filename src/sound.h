@@ -13,9 +13,12 @@
 #define SOUND_FILE DATA_DIR "/sound.tsv"
 #define MAX_PRESETS 6   /* saved ones: what fits in the menu */
 
-typedef struct { int bass, eq[EQ_BANDS], treble, balance, mono; } Sound;
+typedef struct { int bass, treble, balance, mono, pre, nband; EqBand band[EQ_MAX]; } Sound;
 
 void sound_now(Sound *s);          /* from cfg */
+/* One with the five usual bands, gains in whole dB: how presets were kept
+ * before bands could move, and how the built-in ones are written. */
+void sound_simple(Sound *s, int bass, const int eq[5], int treble);
 int  sound_use(const Sound *s);    /* into cfg; 1 if that changed anything */
 int  sound_same_tone(const Sound *a, const Sound *b);   /* equalizer, bass and treble only */
 

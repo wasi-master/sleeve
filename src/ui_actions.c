@@ -371,7 +371,7 @@ static enum Present act(Hit *h, int x);
 /* Sliders follow the finger: these hits take drags instead of swipes. */
 static int is_draggable(const Hit *h)
 {
-    return h->act == A_SEEK || h->act == A_SET_EQV || h->act == A_SET_BALV ||
+    return h->act == A_SEEK || h->act == A_SET_EQV || h->act == A_SET_BALV || h->act == A_EQ_DOT ||
            ((h->act == A_PN_FL || h->act == A_PN_AMBER || h->act == A_PN_VOL) && h->arg == -1);
 }
 
@@ -389,6 +389,7 @@ static enum Present drag_preview(Hit *h, int x, int y)
     }
     if (h->act == A_SET_EQV) return eq_drag(h->arg, y, 0);
     if (h->act == A_SET_BALV) return bal_drag(x, 0);
+    if (h->act == A_EQ_DOT) return eq_dot(h->arg, x, y, 0);
     return act(h, x);
 }
 
@@ -446,6 +447,8 @@ static enum Present act(Hit *h, int x)
     case A_SET_INC: return settings_act(h->arg, 1);
     case A_SET_EQV: return eq_drag(h->arg, drag_y_, 1);
     case A_SET_BALV: return bal_drag(x, 1);
+    case A_EQ: return eq_act(h->arg);
+    case A_EQ_DOT: return eq_dot(h->arg, x, drag_y_, 1);
     case A_SORT: open_choice(CH_SORT + h->arg); return P_UPDATE;
     case A_RESUME_BOOK: {   /* its album from this file on; the daemon picks up the place */
         Album *al = &lib->albums[lib->tracks[h->arg].alb];
@@ -467,6 +470,7 @@ static enum Present act(Hit *h, int x)
     case A_KB_DONE: {
         if (f->id != KB_PLAYLIST) {
             if (f->id == KB_SERVER) { if (!srv_named()) return P_UPDATE; }
+            else if (f->id >= KB_EQ_HZ && f->id <= KB_EQ_Q) { if (!eq_typed(f->id - KB_EQ_HZ)) return P_UPDATE; }
             else if (f->id == KB_PRESET) preset_named(); else mark_named(f->id == KB_MARK_RENAME);
             pop();
             return P_NAV;

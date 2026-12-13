@@ -1,6 +1,7 @@
-/* SOUND_FILE, one sound a line: kind, name, then bass, the five bands,
- * treble, balance and mono, separated by tabs. Kinds: P a preset, D a pair of
- * headphones, A the sound shared by every other pair. */
+/* SOUND_FILE, one sound a line: kind, name, then bass, five gains, treble,
+ * balance, mono, preamp and the bands (eq_write), separated by tabs. Kinds: P a
+ * preset, D a pair of headphones, A the sound shared by every other pair. The
+ * five gains are all that versions before 0.7 had, and all they read. */
 #include "common.h"
 #include "sound.h"
 
@@ -14,7 +15,19 @@ void sound_now(Sound *s)
     s->treble = cfg.treble;
     s->balance = cfg.balance;
     s->mono = cfg.mono;
-    for (int i = 0; i < EQ_BANDS; i++) s->eq[i] = cfg.eq[i];
+    s->pre = cfg.eq_pre;
+    s->nband = cfg.nband;
+    memcpy(s->band, cfg.band, sizeof s->band);
+}
+
+void sound_simple(Sound *s, int bass, const int eq[5], int treble)
+{
+    memset(s, 0, sizeof *s);
+    s->bass = bass;
+    s->treble = treble;
+    s->pre = EQ_PRE_AUTO;
+    eq_default(s->band, &s->nband);
+    for (int i = 0; i < 5; i++) s->band[i].gain = CLAMP(eq[i], -12, 12) * 10;
 }
 
 int sound_use(const Sound *s)
@@ -25,13 +38,16 @@ int sound_use(const Sound *s)
     cfg.treble = s->treble;
     cfg.balance = s->balance;
     cfg.mono = s->mono;
-    for (int i = 0; i < EQ_BANDS; i++) cfg.eq[i] = s->eq[i];
+    cfg.eq_pre = s->pre;
+    cfg.nband = s->nband;
+    memcpy(cfg.band, s->band, sizeof cfg.band);
     return memcmp(&was, s, sizeof was) != 0;
 }
 
 int sound_same_tone(const Sound *a, const Sound *b)
 {
-    return a->bass == b->bass && a->treble == b->treble && !memcmp(a->eq, b->eq, sizeof a->eq);
+    return a->bass == b->bass && a->treble == b->treble && a->pre == b->pre && a->nband == b->nband &&
+           !memcmp(a->band, b->band, sizeof a->band);
 }
 
 /* Names go in a tab-separated line. */
@@ -48,7 +64,7 @@ static void clean_name(const char *in, char *out, size_t cap)
 static int parse(char *line, char *kind, char **name, Sound *s)
 {
     char *t1 = strchr(line, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
-    int v[EQ_BANDS + 4];
+    int v[9];
     if (!t2 || t1 != line + 1) return -1;
     char *p = t2;
     for (size_t i = 0; i < ARRAY_LEN(v); i++) {
@@ -59,12 +75,14 @@ static int parse(char *line, char *kind, char **name, Sound *s)
     *t2 = 0;
     *kind = line[0];
     *name = t1 + 1;
-    memset(s, 0, sizeof *s);
-    s->bass = CLAMP(v[0], -12, 12);
-    for (int i = 0; i < EQ_BANDS; i++) s->eq[i] = CLAMP(v[1 + i], -12, 12);
-    s->treble = CLAMP(v[EQ_BANDS + 1], -12, 12);
-    s->balance = CLAMP(v[EQ_BANDS + 2], -10, 10);
-    s->mono = !!v[EQ_BANDS + 3];
+    sound_simple(s, CLAMP(v[0], -12, 12), v + 1, CLAMP(v[6], -12, 12));
+    s->balance = CLAMP(v[7], -10, 10);
+    s->mono = !!v[8];
+    if (p) {   /* the preamp and the bands, since 0.7 */
+        int pre = atoi(++p);
+        s->pre = pre == EQ_PRE_AUTO ? pre : CLAMP(pre, -EQ_GAIN_MAX, 0);
+        if ((p = strchr(p, '\t'))) eq_read(p + 1, s->band, &s->nband);
+    }
     return 0;
 }
 
@@ -83,9 +101,12 @@ static int find(char kind, const char *name, Sound *out)
 
 static void put(FILE *f, char kind, const char *name, const Sound *s)
 {
+    static const int hz[5] = { 60, 250, 1000, 4000, 12000 };
+    char bands[300];
     fprintf(f, "%c\t%s\t%d", kind, name, s->bass);
-    for (int i = 0; i < EQ_BANDS; i++) fprintf(f, "\t%d", s->eq[i]);
-    fprintf(f, "\t%d\t%d\t%d\n", s->treble, s->balance, s->mono);
+    for (int i = 0; i < 5; i++) fprintf(f, "\t%d", i < s->nband && s->band[i].hz == hz[i] ? CLAMP(s->band[i].gain / 10, -12, 12) : 0);
+    eq_write(s->band, s->nband, bands, sizeof bands);
+    fprintf(f, "\t%d\t%d\t%d\t%d\t%s\n", s->treble, s->balance, s->mono, s->pre, bands);
 }
 
 /* Rewrites the file with that entry set, or left out when s is NULL. */

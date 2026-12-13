@@ -28,7 +28,9 @@ int main(int argc, char **argv)
     CHECK(n == 3 && p[2].count == 9000 && p[0].count == 2);
     plays_free(p, n);
 
-    Sound a = { 5, { 1, 2, 3, 4, 5 }, -3, 2, 1 }, b;
+    Sound a, b;
+    sound_simple(&a, 5, (int[]){ 1, 2, 3, 4, 5 }, -3);
+    a.balance = 2; a.mono = 1;
     char names[MAX_PRESETS][48];
     Sound v[MAX_PRESETS];
     CHECK(!sound_device("Buds", &b) && !sound_shared(&b) && !sound_device("", &b));

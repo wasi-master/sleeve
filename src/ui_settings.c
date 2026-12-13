@@ -120,6 +120,14 @@ static int settings_rows(int page, SRow *r)
         SRow pr = { .label = "Preset", .id = SET_PRESET };
         preset_now(pr.value, sizeof pr.value);
         r[n++] = pr;
+        SRow ed = { .label = "Edit the bands", .id = SET_EQ_EDIT };
+        snprintf(ed.sub, sizeof ed.sub, "Move, shape, add or load them");
+        r[n++] = ed;
+        SRow am = { .label = "Preamp", .id = SET_EQ_PRE };
+        snprintf(am.sub, sizeof am.sub, "Makes room for what the equalizer boosts");
+        if (cfg.eq_pre == EQ_PRE_AUTO) snprintf(am.value, sizeof am.value, "Automatic");
+        else snprintf(am.value, sizeof am.value, "%g dB", cfg.eq_pre / 10.0);
+        r[n++] = am;
         r[n++] = (SRow){ .header = 1, .label = "BALANCE", .id = SET_BAL_RESET, .button = "Centre" };
         r[n++] = (SRow){ .balblock = 1 };
         SRow mo = { .label = "Mono", .toggle = 1, .on = cfg.mono, .id = SET_MONO };
@@ -359,39 +367,44 @@ static enum Present bal_drag(int x, int commit)
     return changed || commit ? P_FAST : (enum Present)-1;
 }
 
-/* Seven faders: bass shelf, the five bands, treble shelf. Drag or tap. */
+/* A fader for the bass shelf, one for each band, and one for the treble
+ * shelf. Drag or tap. The bands' places and shapes are set in ui_eq.c. */
 #define EQ_BLOCK_H 570
 #define EQ_TOP 70
 #define EQ_LEN 400
-static int *eq_slot(int k) { return k == 0 ? &cfg.bass : k == 6 ? &cfg.treble : &cfg.eq[k - 1]; }
+#define EQ_FADERS (cfg.nband + 2)
+static int eq_gain(int k) { return k == 0 ? cfg.bass * 10 : k > cfg.nband ? cfg.treble * 10 : cfg.band[k - 1].gain; }
 static void draw_eq_block(cairo_t *cr, double y)
 {
-    static const char *names[7] = { "Bass", "60 Hz", "250 Hz", "1 kHz", "4 kHz", "12 kHz", "Treble" };
-    double cw = (double)CW / 7, yt = y + EQ_TOP, yb = yt + EQ_LEN, mid = (yt + yb) / 2;
+    int n = EQ_FADERS;
+    double cw = (double)CW / n, yt = y + EQ_TOP, yb = yt + EQ_LEN, mid = (yt + yb) / 2;
+    double knob = MIN(30, cw / 2 - 8);
     gray(cr, 0xcc);
     cairo_set_line_width(cr, 2);
     double dash[] = { 6, 8 };
     cairo_set_dash(cr, dash, 2, 0);
     cairo_move_to(cr, PADX, mid); cairo_line_to(cr, W - PADX, mid); cairo_stroke(cr);
     cairo_set_dash(cr, NULL, 0, 0);
-    for (int k = 0; k < 7; k++) {
-        int v = *eq_slot(k);
-        double cx = PADX + cw * (k + 0.5), ky = mid - v / 12.0 * (EQ_LEN / 2);
-        gray(cr, 0);
+    for (int k = 0; k < n; k++) {
+        int v = eq_gain(k), shelf = k == 0 || k == n - 1, off = !shelf && cfg.band[k - 1].off;
+        double cx = PADX + cw * (k + 0.5), ky = mid - CLAMP(v / 120.0, -1, 1) * (EQ_LEN / 2);
+        gray(cr, off ? 0x99 : 0);
         cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
         cairo_set_line_width(cr, 3);
         cairo_move_to(cr, cx, yt); cairo_line_to(cr, cx, yb); cairo_stroke(cr);
         cairo_set_line_width(cr, 12);
         cairo_move_to(cr, cx, mid); cairo_line_to(cr, cx, ky); cairo_stroke(cr);
         gray(cr, 0xff);
-        cairo_arc(cr, cx, ky, 30, 0, 2 * M_PI); cairo_fill_preserve(cr);
-        gray(cr, 0);
+        cairo_arc(cr, cx, ky, knob, 0, 2 * M_PI); cairo_fill_preserve(cr);
+        gray(cr, off ? 0x99 : 0);
         cairo_set_line_width(cr, 3); cairo_stroke(cr);
-        char num[16];
-        snprintf(num, sizeof num, v ? "%+d" : "0", v);
-        text(cr, &T_ROW_ON, cx, yt - 26, CENTER, cw, num);
+        char num[16], name[16];
+        fmt_gain(num, sizeof num, v);
+        text(cr, n > 9 ? &T_SMALL : &T_ROW_ON, cx, yt - 26, CENTER, cw, num);
         gray(cr, 0x55);
-        text(cr, &T_SMALL, cx, yb + 66, CENTER, cw, names[k]);
+        if (shelf) snprintf(name, sizeof name, "%s", k ? "Treble" : "Bass");
+        else fmt_hz(name, sizeof name, cfg.band[k - 1].hz, n <= 7);
+        text(cr, &T_SMALL, cx, yb + 66, CENTER, cw - 2, name);
         hit(cx - cw / 2, yt - 40, cw, EQ_LEN + 80, A_SET_EQV, k, 0);
     }
 }
@@ -400,10 +413,11 @@ static void draw_eq_block(cairo_t *cr, double y)
 static enum Present eq_drag(int k, int y, int commit)
 {
     double yt = eq_top_ + EQ_TOP, mid = yt + EQ_LEN / 2.0;
-    int v = (int)lround((mid - y) / (EQ_LEN / 2.0) * 12);
-    v = CLAMP(v, -12, 12);
-    int changed = *eq_slot(k) != v;
-    *eq_slot(k) = v;
+    int v = CLAMP((int)lround((mid - y) / (EQ_LEN / 2.0) * 12), -12, 12);
+    int changed = eq_gain(k) != v * 10;
+    if (k == 0) cfg.bass = v;
+    else if (k > cfg.nband) cfg.treble = v;
+    else { cfg.band[k - 1].gain = v * 10; cfg.band[k - 1].off = 0; }
     if (commit || changed) {
         static double last;
         if (commit || now_ms() - last > 350) {   /* live, but not on every finger move */
@@ -476,7 +490,8 @@ static IconFn row_icon(const SRow *r)
     case SET_MINLEN: return ic_skip_fwd;
     case SET_RETAG: return ic_refresh;
     case SET_MONO: return ic_volume;
-    case SET_PRESET: return ic_sliders;
+    case SET_PRESET: case SET_EQ_EDIT: case SET_EQ_LOAD: return ic_sliders;
+    case SET_EQ_PRE: return ic_volume;
     case SET_OWN_SOUND: return ic_headphones;
     case SET_LOOKUP: return ic_search;
     case SET_FIND_COVERS: return ic_image;
@@ -722,6 +737,18 @@ static void open_choice(int id)
         break;
     }
     case SET_PRESET: open_preset_choice(); break;
+    case SET_EQ_LOAD: open_eq_load(); break;
+    case SET_EQ_PRE: {
+        sheet_open(SH_CHOICE, "Preamp", "Too little and loud parts distort");
+        choice_add("Automatic: as much as the curve needs", EQ_PRE_AUTO, cfg.eq_pre);
+        choice_add("None", 0, cfg.eq_pre);
+        for (int db = 3; db <= 15; db += 3) {
+            char l[24];
+            snprintf(l, sizeof l, "\xe2\x88\x92%d dB", db);
+            choice_add(l, -db * 10, cfg.eq_pre);
+        }
+        break;
+    }
     case SET_SPOT_RATE:
         sheet_open(SH_CHOICE, "Sound quality", "For Spotify");
         choice_add("96 kbps, least data", 96, cfg.spotify_rate);
@@ -759,6 +786,11 @@ static enum Present choice_set(int id, int v)
     case SET_SPOT_RATE: cfg.spotify_rate = v; break;
     case SET_POD_SPEED: cfg.pod_speed = v; break;
     case SET_PRESET: return preset_pick(v);
+    case SET_EQ_LOAD: return eq_load_pick(v);
+    case SET_EQ_PRE:
+        cfg.eq_pre = v;
+        if (sound_changed()) toast("Couldn't save settings");
+        return P_UPDATE;
     case CH_BOOK_SPEED: { int t = cur_track(); if (t >= 0) set_book_speed(t, v); status_refresh(); return P_UPDATE; }
     }
     if (settings_save()) toast("Couldn't save settings");
@@ -785,11 +817,12 @@ static enum Present settings_act(int v, int dir)
     }
     case SET_START_TAB: case SET_LEVEL: case SET_CROSSFADE: case SET_THEME: case SET_TIMEOUT: case SET_IDLE_SLEEP: case SET_PROGRESS:
     case SET_MINLEN: case SET_CACHE_GB: case SET_POD_BACK: case SET_POD_FWD: case SET_POD_SPEED: case SET_SPOT_RATE:
-    case SET_PRESET:
+    case SET_PRESET: case SET_EQ_PRE: case SET_EQ_LOAD:
         if (!dir) { open_choice(id); return P_UPDATE; }
         break;
     case SET_SPOTIFY: cfg.spotify = !cfg.spotify; break;
     case SET_OWN_SOUND: sound_own_toggle(); return P_UPDATE;
+    case SET_EQ_EDIT: push(V_EQ, 0); return P_NAV;
     case SET_LOOKUP: cfg.lookup = !cfg.lookup; break;
     case SET_FIND_COVERS: find_all_covers(); return P_UPDATE;
     case SET_SPOT_FORGET:
@@ -824,14 +857,12 @@ static enum Present settings_act(int v, int dir)
     case SET_UPLOAD_CODE: cfg.upload_code = !cfg.upload_code; break;
     case SET_UPLOAD: open_upload(); return P_NAV;
     case SET_SERVERS: open_servers(); return P_NAV;
-    case SET_BASS: cfg.bass = CLAMP(cfg.bass + 2 * dir, -12, 12); break;
-    case SET_TREBLE: cfg.treble = CLAMP(cfg.treble + 2 * dir, -12, 12); break;
-    case SET_EQ: cfg.eq[arg] = CLAMP(cfg.eq[arg] + 2 * dir, -12, 12); break;
     case SET_BALANCE: cfg.balance = CLAMP(cfg.balance + dir, -10, 10); break;
     case SET_MONO: cfg.mono = !cfg.mono; break;
     case SET_SOUND_RESET:
         cfg.bass = cfg.treble = cfg.balance = cfg.mono = 0;
-        for (int i = 0; i < EQ_BANDS; i++) cfg.eq[i] = 0;
+        cfg.eq_pre = EQ_PRE_AUTO;
+        eq_default(cfg.band, &cfg.nband);
         toast("Sound is flat again");
         break;
     case SET_TEXT: cfg.text_large = !cfg.text_large; break;
@@ -873,7 +904,7 @@ static enum Present settings_act(int v, int dir)
         return P_FLASH;
     default: return -1;
     }
-    int sound = id == SET_BAL_RESET || id == SET_BASS || id == SET_TREBLE || id == SET_EQ || id == SET_BALANCE ||
+    int sound = id == SET_BAL_RESET || id == SET_BALANCE ||
                 id == SET_MONO || id == SET_SOUND_RESET;
     if (sound ? sound_changed() : settings_save()) toast("Couldn't save settings");
     if (!sound) ipcf("SETTINGS");

@@ -10,7 +10,6 @@
 #define SETTINGS_VERSION 1
 
 Settings cfg;
-const int eq_freqs[EQ_BANDS] = { 60, 250, 1000, 4000, 12000 };
 
 static void defaults(void)
 {
@@ -22,7 +21,8 @@ static void defaults(void)
     cfg.upload_code = 1;
     cfg.upload_port = 8080;
     cfg.bass = cfg.treble = cfg.balance = cfg.mono = cfg.crossfade = 0;
-    for (int i = 0; i < EQ_BANDS; i++) cfg.eq[i] = 0;
+    cfg.eq_pre = EQ_PRE_AUTO;
+    eq_default(cfg.band, &cfg.nband);
     cfg.theme = THEME_LIGHT;
     cfg.text_large = 0;
     cfg.status_bar = 0;
@@ -48,7 +48,8 @@ void settings_load(void)
     defaults();
     FILE *f = fopen(SETTINGS_FILE, "r");
     if (!f) return;
-    char line[256];
+    char line[512];
+    int old_eq[5] = { 0 }, had_bands = 0;   /* before 0.7 the five bands were whole dB at fixed places */
     int version = 0, tabs_known = 7;   /* files from before Podcasts and Radio knew seven tabs */
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '=');
@@ -68,7 +69,9 @@ void settings_load(void)
         else if (!strcmp(line, "upload_port") && v > 0 && v < 65536) cfg.upload_port = v;
         else if (!strcmp(line, "bass")) cfg.bass = clampi(v, -12, 12);
         else if (!strcmp(line, "treble")) cfg.treble = clampi(v, -12, 12);
-        else if (!strncmp(line, "eq", 2) && line[2] >= '0' && line[2] < '0' + EQ_BANDS && !line[3]) cfg.eq[line[2] - '0'] = clampi(v, -12, 12);
+        else if (!strncmp(line, "eq", 2) && line[2] >= '0' && line[2] < '5' && !line[3]) old_eq[line[2] - '0'] = clampi(v, -12, 12);
+        else if (!strcmp(line, "eq_bands")) had_bands = !eq_read(eq + 1, cfg.band, &cfg.nband);
+        else if (!strcmp(line, "eq_pre")) cfg.eq_pre = v == EQ_PRE_AUTO ? v : clampi(v, -EQ_GAIN_MAX, 0);
         else if (!strcmp(line, "balance")) cfg.balance = clampi(v, -10, 10);
         else if (!strcmp(line, "mono")) cfg.mono = !!v;
         else if (!strcmp(line, "crossfade")) cfg.crossfade = clampi(v, 0, 12);
@@ -91,6 +94,7 @@ void settings_load(void)
         else if (!strcmp(line, "spotify_rate")) cfg.spotify_rate = v <= 96 ? 96 : v <= 160 ? 160 : 320;
     }
     fclose(f);
+    if (!had_bands) for (int i = 0; i < 5; i++) cfg.band[i].gain = old_eq[i] * 10;
     /* Files without a version came from builds that saved settings they had
      * never loaded (all zeros: no tabs, no upload code). Start over from the
      * defaults instead of trusting them. */
@@ -116,7 +120,9 @@ int settings_save(void)
             cfg.tabs, cfg.start_tab, cfg.start_view, cfg.levelling, cfg.resume, cfg.upload_code, cfg.upload_port);
     fprintf(f, "bass=%d\ntreble=%d\nbalance=%d\nmono=%d\ncrossfade=%d\n", cfg.bass, cfg.treble, cfg.balance, cfg.mono,
             cfg.crossfade);
-    for (int i = 0; i < EQ_BANDS; i++) fprintf(f, "eq%d=%d\n", i, cfg.eq[i]);
+    char bands[300];
+    eq_write(cfg.band, cfg.nband, bands, sizeof bands);
+    fprintf(f, "eq_bands=%s\neq_pre=%d\n", bands, cfg.eq_pre);
     fprintf(f, "status_bar=%d\nidle_sleep=%d\n", cfg.status_bar, cfg.idle_sleep);
     fprintf(f, "theme=%d\ntext_large=%d\nscreen_timeout=%d\nprogress_rate=%d\nmin_len=%d\ncache_gb=%d\nlookup=%d\n", cfg.theme,
             cfg.text_large, cfg.screen_timeout, cfg.progress_rate, cfg.min_len, cfg.cache_gb, cfg.lookup);

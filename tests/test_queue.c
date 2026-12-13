@@ -329,7 +329,10 @@ static void t_sounds(void)
 {
     /* each pair of headphones gets its own sound; the rest share one */
     unlink(SOUND_FILE);
-    Sound shared = { 1, { 0 }, 0, 0, 0 }, own = { 7, { 1, 2, 3, 4, 5 }, -2, 3, 1 };
+    Sound shared, own;
+    sound_simple(&shared, 1, (int[5]){ 0 }, 0);
+    sound_simple(&own, 7, (int[]){ 1, 2, 3, 4, 5 }, -2);
+    own.balance = 3; own.mono = 1;
     pthread_mutex_lock(&M);
     cfg.bass = 4;
     bt_set("Buds", 0);

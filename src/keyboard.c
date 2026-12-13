@@ -216,7 +216,8 @@ static const char *kb_enter_label(void)
     case V_SEARCH: return "Done";
     case V_POD_FIND: case V_RAD_FIND: return "Search";
     case V_SRV_ADD: return hlp_step_ == 1 || add_field_ < add_last_ ? "Next" : edit_key_[0] ? "Save" : "Sign in";
-    default: return TOP.id == KB_PLAYLIST ? "Create" : TOP.id == KB_MARK_RENAME || TOP.id == KB_SERVER ? "Rename" : "Save";
+    default: return TOP.id == KB_PLAYLIST ? "Create" : TOP.id == KB_MARK_RENAME || TOP.id == KB_SERVER ? "Rename"
+                  : TOP.id >= KB_EQ_HZ && TOP.id <= KB_EQ_Q ? "Set" : "Save";
     }
 }
 

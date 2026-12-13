@@ -8,6 +8,7 @@
 #include "podcast.h"
 #include "radio.h"
 #include "scrobble.h"
+#include "sound.h"
 
 #include <pthread.h>
 #include <stdlib.h>
@@ -150,6 +151,26 @@ int phone_api(const char *method, const char *target, const char *body, size_t l
         radio_remove(url);
         mark_changed();
         return done(out, NULL);
+    }
+    if (post && !strcmp(target, "eq")) {   /* kept as a preset: the player and the screen pick it from there */
+        cJSON *in = cJSON_ParseWithLength(body, len);
+        const cJSON *tx = cJSON_GetObjectItemCaseSensitive(in, "text"), *nm = cJSON_GetObjectItemCaseSensitive(in, "name");
+        char name[48] = "", names[MAX_PRESETS][48];
+        Sound s, have[MAX_PRESETS];
+        sound_simple(&s, 0, (int[5]){ 0 }, 0);
+        if (cJSON_IsString(nm)) snprintf(name, sizeof name, "%s", nm->valuestring);
+        str_trim(name);
+        int found = cJSON_IsString(tx) ? eq_import(tx->valuestring, s.band, &s.nband) : 0;
+        cJSON_Delete(in);
+        if (!found) return fail(out, 422, "No parametric settings in that text. It should have lines like \"Filter 1: ON PK Fc 105 Hz Gain -2.2 dB Q 0.7\".");
+        if (!name[0]) return fail(out, 400, "Give it a name, such as the headphones'");
+        if (sound_preset_save(name, &s))
+            return fail(out, 409, sound_presets(names, have, MAX_PRESETS) >= MAX_PRESETS ? "The Kindle keeps six presets. Delete one there first."
+                                                                                          : "Couldn't save it on the Kindle");
+        cJSON *j = cJSON_CreateObject();
+        cJSON_AddNumberToObject(j, "bands", s.nband);
+        cJSON_AddNumberToObject(j, "found", found);
+        return done(out, j);
     }
     if (post && !strcmp(target, "lb")) {
         char token[80], user[96];

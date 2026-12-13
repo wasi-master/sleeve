@@ -1,7 +1,6 @@
-/* Biquads from the RBJ Audio EQ Cookbook: peaking bands for the equalizer,
- * shelves for bass (below 120 Hz) and treble (above 6 kHz). A preamp equal
- * to the biggest boost keeps loud music from clipping. Flat settings cost
- * nothing: the samples pass straight through. */
+/* The equalizer's bands, and shelves for bass and treble (eq.c has the maths).
+ * A preamp as deep as the curve is high keeps loud music from clipping. Flat
+ * settings cost nothing: the samples pass straight through. */
 #include "common.h"
 #include "decode.h"
 #include "dsp.h"
@@ -9,55 +8,44 @@
 
 #include <math.h>
 #include <pthread.h>
+#include <string.h>
 
 typedef struct { float b0, b1, b2, a1, a2, z1[2], z2[2]; } Biquad;
 
-static Biquad bq_[EQ_BANDS + 2];
+static Biquad bq_[EQ_MAX + 2];
 static int nbq_, active_;
 static float pre_, lgain_ = 1, rgain_ = 1;
 static int mono_;
 static pthread_mutex_t mu_ = PTHREAD_MUTEX_INITIALIZER;
 
-static void set(Biquad *f, double b0, double b1, double b2, double a0, double a1, double a2)
+/* What a filter remembers of the last samples stays, so moving a band while
+ * music plays doesn't click. */
+static void set(Biquad *f, int kind, double hz, double db, double q)
 {
-    f->b0 = (float)(b0 / a0); f->b1 = (float)(b1 / a0); f->b2 = (float)(b2 / a0);
-    f->a1 = (float)(a1 / a0); f->a2 = (float)(a2 / a0);
-    f->z1[0] = f->z1[1] = f->z2[0] = f->z2[1] = 0;
-}
-
-static void peaking(Biquad *f, double hz, double db, double q)
-{
-    double A = pow(10, db / 40), w = 2 * M_PI * hz / OUT_RATE, al = sin(w) / (2 * q), c = cos(w);
-    set(f, 1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A);
-}
-
-static void shelf(Biquad *f, double hz, double db, int high)
-{
-    double A = pow(10, db / 40), w = 2 * M_PI * hz / OUT_RATE, c = cos(w), s = sin(w);
-    double al = s / 2 * sqrt(2), k = 2 * sqrt(A) * al;
-    if (!high)
-        set(f, A * ((A + 1) - (A - 1) * c + k), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - k),
-            (A + 1) + (A - 1) * c + k, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - k);
-    else
-        set(f, A * ((A + 1) + (A - 1) * c + k), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - k),
-            (A + 1) - (A - 1) * c + k, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - k);
+    EqCoef c;
+    eq_coef(&c, kind, hz, db, q, OUT_RATE);
+    f->b0 = (float)c.b0; f->b1 = (float)c.b1; f->b2 = (float)c.b2; f->a1 = (float)c.a1; f->a2 = (float)c.a2;
 }
 
 void dsp_configure(void)
 {
+    double pre = cfg.eq_pre == EQ_PRE_AUTO ? -eq_loudest(cfg.band, cfg.nband, cfg.bass, cfg.treble) : cfg.eq_pre / 10.0;
     pthread_mutex_lock(&mu_);
+    int was = nbq_;
     nbq_ = 0;
-    int boost = 0;
-    if (cfg.bass) { shelf(&bq_[nbq_++], 120, cfg.bass, 0); boost = MAX(boost, cfg.bass); }
-    for (int i = 0; i < EQ_BANDS; i++)
-        if (cfg.eq[i]) { peaking(&bq_[nbq_++], eq_freqs[i], cfg.eq[i], 1.1); boost = MAX(boost, cfg.eq[i]); }
-    if (cfg.treble) { shelf(&bq_[nbq_++], 6000, cfg.treble, 1); boost = MAX(boost, cfg.treble); }
-    pre_ = powf(10.0f, -boost / 20.0f);
+    if (cfg.bass) set(&bq_[nbq_++], EQ_LOW, EQ_BASS_HZ, cfg.bass, 0.7071);
+    for (int i = 0; i < cfg.nband; i++)
+        if (cfg.band[i].gain && !cfg.band[i].off)
+            set(&bq_[nbq_++], cfg.band[i].kind, cfg.band[i].hz, cfg.band[i].gain / 10.0, cfg.band[i].q / 100.0);
+    if (cfg.treble) set(&bq_[nbq_++], EQ_HIGH, EQ_TREBLE_HZ, cfg.treble, 0.7071);
+    if (nbq_ != was)
+        for (int i = 0; i < nbq_; i++) memset(bq_[i].z1, 0, sizeof bq_[i].z1), memset(bq_[i].z2, 0, sizeof bq_[i].z2);
+    pre_ = powf(10.0f, (float)pre / 20.0f);
     float b = cfg.balance / 10.0f;
     lgain_ = b > 0 ? 1 - b : 1;
     rgain_ = b < 0 ? 1 + b : 1;
     mono_ = cfg.mono;
-    active_ = nbq_ || cfg.balance || mono_;
+    active_ = nbq_ || pre_ != 1 || cfg.balance || mono_;
     pthread_mutex_unlock(&mu_);
 }
 
@@ -67,7 +55,7 @@ void dsp_process(int16_t *pcm, long frames)
     pthread_mutex_lock(&mu_);
     for (long i = 0; i < frames; i++) {
         float x[2] = { pcm[2 * i] / 32768.0f, pcm[2 * i + 1] / 32768.0f };
-        if (nbq_) {
+        if (nbq_ || pre_ != 1) {
             for (int c = 0; c < 2; c++) {
                 float v = x[c] * pre_;
                 for (int k = 0; k < nbq_; k++) {   /* transposed direct form II */

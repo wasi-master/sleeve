@@ -170,9 +170,20 @@ int ui_snapshot(const char *out)
     static const char *pgs[] = { 0, "set-library", "set-sound", "set-playback", "set-display", "set-add", "set-storage", "set-spotify", "set-scrobble",
                                  "set-about" };
     depth_ = 0; push(V_LIBRARY, 0); push(V_SETTINGS, PG_ROOT); snap(out, "settings");
-    cfg.bass = 4; cfg.eq[3] = -2; cfg.balance = -3;
+    cfg.bass = 4; cfg.band[3].gain = -20; cfg.balance = -3;
     for (int pg = 1; pg < NPAGES; pg++) { open_settings_page(pg); snap(out, pgs[pg]); pop(); }
-    cfg.bass = cfg.eq[3] = cfg.balance = 0;
+    cfg.bass = cfg.band[3].gain = cfg.balance = 0;
+    depth_ = 0; push(V_LIBRARY, 0); push(V_SETTINGS, PG_SOUND); push(V_EQ, 0); snap(out, "eq-flat");
+    eq_import("Preamp: -6.1 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\nFilter 2: ON PK Fc 160 Hz Gain -3.1 dB Q 0.6\n"
+              "Filter 3: ON PK Fc 910 Hz Gain 1.4 dB Q 1.80\nFilter 4: ON PK Fc 2100 Hz Gain -4.2 dB Q 2.1\n"
+              "Filter 5: ON PK Fc 3800 Hz Gain 6.0 dB Q 2.5\nFilter 6: ON PK Fc 5200 Hz Gain -2.0 dB Q 5.0\n"
+              "Filter 7: ON PK Fc 60 Hz Gain -1.0 dB Q 1\nFilter 8: ON PK Fc 7000 Hz Gain 2.2 dB Q 3\n"
+              "Filter 9: ON PK Fc 9000 Hz Gain -3.3 dB Q 3\nFilter 10: ON HSC Fc 10000 Hz Gain -4 dB Q 0.7\n", cfg.band, &cfg.nband);
+    cfg.band[6].off = 1;
+    TOP.id = 4; snap(out, "eq-bands"); open_choice(SET_EQ_LOAD); snap(out, "eq-load"); sheet_close();
+    eq_act(EQ_TYPE + EQF_HZ); snap(out, "eq-type"); pop();
+    pop(); snap(out, "set-sound-ten");
+    eq_default(cfg.band, &cfg.nband);
     depth_ = 0; push(V_LIBRARY, 0); push(V_SETTINGS, PG_ROOT); open_settings_page(PG_DISPLAY); open_choice(SET_TIMEOUT); snap(out, "choice"); sheet_close();
     depth_ = 0; push(V_LIBRARY, 0); tab_ = TAB_GENRES; snap(out, "library-genres");
     if (lib->ngenres) { push(V_GENRE, 0); snap(out, "genre"); }

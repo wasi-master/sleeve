@@ -11,11 +11,12 @@ enum SetId {
     SET_SRV_ON = 100, SET_SRV_SYNC, SET_SRV_EVERY, SET_SRV_NAME, SET_SRV_ADDR, SET_SRV_LOGIN, SET_SRV_LIB, SET_SRV_RATE,
     SET_SRV_OPTS, SET_SRV_PHONE, SET_SRV_CLEAR, SET_SRV_ALL, SET_SRV_REMOVE, SET_SRV_OPT, SET_SRV_HOURS, SET_SRV_RETRY,   /* one media server's page */
     SET_TAB = 1, SET_START_TAB, SET_START_VIEW, SET_LEVEL, SET_RESUME, SET_UPLOAD_CODE, SET_SERVERS, SET_UPLOAD,
-    SET_PAGE, SET_EQ, SET_BASS, SET_TREBLE, SET_BALANCE, SET_MONO, SET_SOUND_RESET, SET_CROSSFADE, SET_THEME,
+    SET_PAGE, SET_BALANCE, SET_MONO, SET_SOUND_RESET, SET_CROSSFADE, SET_THEME,
     SET_TEXT, SET_TIMEOUT, SET_IDLE_SLEEP, SET_PROGRESS, SET_MINLEN, SET_RETAG, SET_CLEAR_CACHE, SET_CACHE_GB, SET_CLEAR_ART,
     SET_CLEAR_HISTORY, SET_RESET, SET_BAL_RESET, SET_STATUS_BAR,
     SET_POD_AUTODL, SET_POD_DELETE, SET_POD_BACK, SET_POD_FWD, SET_POD_SPEED, SET_CLEAR_PODS, SET_SCROB_PAUSE, SET_SCROB_LB_OFF,
     SET_SCROB_LFM_OFF, SET_SPOTIFY, SET_SPOT_RATE, SET_SPOT_FORGET, SET_PRESET, SET_OWN_SOUND, SET_LOOKUP, SET_FIND_COVERS,
+    SET_EQ_EDIT, SET_EQ_PRE, SET_EQ_LOAD,
 };
 
 static IconFn row_icon_id(int id);
@@ -148,8 +149,9 @@ static void draw_keyboard(cairo_t *cr)
     draw_back(cr, "Cancel");
     hits[nhits - 1].act = A_KB_CANCEL;
     int kind = TOP.id;
-    static const char *const titles[] = { "New playlist", "New bookmark", "Rename bookmark", "New preset", "Rename server" };
-    static const char *const go[] = { "Create playlist", "Save bookmark", "Rename", "Save preset", "Rename" };
+    static const char *const titles[] = { "New playlist", "New bookmark", "Rename bookmark", "New preset", "Rename server",
+                                         "Centre", "Amount", "Narrowness" };
+    static const char *const go[] = { "Create playlist", "Save bookmark", "Rename", "Save preset", "Rename", "Set", "Set", "Set" };
     gray(cr, 0);
     text(cr, &T_H1, PADX, 232, LEFT, CW, titles[kind]);
     char sub[96] = "";
@@ -159,6 +161,9 @@ static void draw_keyboard(cairo_t *cr)
         fmt_duration(at, sizeof at, mark_new_pos_);
         snprintf(sub, sizeof sub, "At %s. The name is optional.", at);
     } else if (kind == KB_PRESET) snprintf(sub, sizeof sub, "Keeps the equalizer as it is now");
+    else if (kind == KB_EQ_HZ) snprintf(sub, sizeof sub, "In Hz, from 20 to 20000");
+    else if (kind == KB_EQ_GAIN) snprintf(sub, sizeof sub, "In dB, from \xe2\x88\x92" "20 to 20");
+    else if (kind == KB_EQ_Q) snprintf(sub, sizeof sub, "The Q, from 0.1 to 10");
     gray(cr, 0x55);
     text(cr, &T_META, PADX, 288, LEFT, CW, sub);
 

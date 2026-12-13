@@ -2,6 +2,7 @@
  * Both processes read it; the UI writes it and tells the daemon. */
 #ifndef SLEEVE_SETTINGS_H
 #define SLEEVE_SETTINGS_H
+#include "eq.h"
 
 /* Library tabs; the numbers are the UI's tab ids, shown Recent first */
 enum { TAB_ALBUMS, TAB_ARTISTS, TAB_SONGS, TAB_PLAYLISTS, TAB_FOLDERS, TAB_RECENT, TAB_GENRES, TAB_PODCASTS, TAB_RADIO,
@@ -17,8 +18,11 @@ typedef struct {
     int resume;           /* remember the place in long files and podcast episodes */
     int upload_code;      /* Wi-Fi upload asks for the code on screen */
     int upload_port;
-    /* sound: dB steps of 2, -12..12; balance -10 (left) .. 10 (right) */
-    int bass, treble, eq[5], balance, mono;
+    /* sound: bass and treble in dB, -12..12; balance -10 (left) .. 10 (right) */
+    int bass, treble, balance, mono;
+    int eq_pre;           /* tenths of a dB taken off before the bands, or EQ_PRE_AUTO: just enough */
+    int nband;
+    EqBand band[EQ_MAX];
     int crossfade;        /* seconds, 0 = gapless */
     /* display */
     int theme;            /* THEME_* */
@@ -43,8 +47,6 @@ typedef struct {
 
 enum { THEME_LIGHT, THEME_DARK };
 enum { PROGRESS_SECOND, PROGRESS_10S, PROGRESS_TRACK };
-#define EQ_BANDS 5
-extern const int eq_freqs[EQ_BANDS];
 void settings_reset(void);
 
 extern Settings cfg;

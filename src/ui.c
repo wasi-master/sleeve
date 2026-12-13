@@ -222,7 +222,7 @@ static void status_refresh(void)
 /* ===================================================================== */
 
 static int wifi_ok_ = 1;        /* as of the last tick */
-enum View { V_LIBRARY, V_ALBUM, V_ARTIST, V_PLAYLIST, V_GENRE, V_NOW, V_QUEUE, V_EMPTY, V_FOLDER, V_KEYBOARD, V_SEARCH, V_SETTINGS, V_UPLOAD, V_SERVERS, V_SRV_ADD, V_PANEL, V_INFO, V_PODCAST, V_POD_FIND, V_RAD_FIND, V_MARKS };
+enum View { V_LIBRARY, V_ALBUM, V_ARTIST, V_PLAYLIST, V_GENRE, V_NOW, V_QUEUE, V_EMPTY, V_FOLDER, V_KEYBOARD, V_SEARCH, V_SETTINGS, V_UPLOAD, V_SERVERS, V_SRV_ADD, V_PANEL, V_INFO, V_PODCAST, V_POD_FIND, V_RAD_FIND, V_MARKS, V_EQ };
 typedef struct { int v, id, page; } Frame;
 
 static Library *lib;
@@ -478,7 +478,8 @@ static void sheet_item(const char *label, int act, int arg, int on)
 }
 
 /* ---------- on-screen keyboard (naming things) ---------- */
-enum { KB_PLAYLIST, KB_MARK, KB_MARK_RENAME, KB_PRESET, KB_SERVER };   /* what V_KEYBOARD names: its frame id */
+enum { KB_PLAYLIST, KB_MARK, KB_MARK_RENAME, KB_PRESET, KB_SERVER,
+       KB_EQ_HZ, KB_EQ_GAIN, KB_EQ_Q };   /* what V_KEYBOARD names: its frame id */
 static int marks_count(void);
 static int sound_changed(void);
 static int preset_now(char *name, size_t cap);
@@ -486,6 +487,10 @@ static void open_preset_choice(void);
 static enum Present preset_pick(int v);
 static void sound_own_toggle(void);
 static void find_all_covers(void);
+static void fmt_hz(char *out, size_t cap, int hz, int unit);
+static void fmt_gain(char *out, size_t cap, int tenths);
+static void open_eq_load(void);
+static enum Present eq_load_pick(int v);
 static char kb_text[120];
 static int kb_shift = 1;
 static int kb_sym;                   /* the symbols layer */
@@ -617,6 +622,7 @@ enum Act {
     A_POD_FIND, A_RAD_FIND, A_POD_OPEN, A_POD_OPEN_HIT, A_POD_SUB, A_POD_EP, A_POD_DL, A_POD_REFRESH, A_POD_MORE, A_RAD_PLAY,
     A_RAD_HIT, A_RAD_SAVE, A_RAD_CHIP, A_FIND_FIELD, A_FIND_CLEAR, A_SKIP_BACK, A_SKIP_FWD, A_LIVE_FAV, A_SPEED,
     A_MARKS, A_MARK, A_MARK_ADD, A_MARK_SCOPE,   /* bookmarks (ui_marks.c) */
+    A_EQ, A_EQ_DOT,   /* the equalizer (ui_eq.c) */
 };
 typedef struct { Rect r; int act, arg, fb; } Hit;
 static Hit hits[200];
@@ -1027,6 +1033,7 @@ static void render(void)
 
 #include "ui_marks.c"
 #include "ui_sound.c"
+#include "ui_eq.c"
 #include "ui_found.c"
 
 static void draw_view(cairo_t *cr)
@@ -1040,6 +1047,7 @@ static void draw_view(cairo_t *cr)
     case V_EMPTY: draw_empty(cr); break;
     case V_FOLDER: draw_folder(cr); break;
     case V_KEYBOARD: draw_keyboard(cr); break;
+    case V_EQ: draw_eq(cr); break;
     case V_SEARCH: draw_search(cr); break;
     case V_SETTINGS: draw_settings(cr); break;
     case V_UPLOAD: draw_upload(cr); break;

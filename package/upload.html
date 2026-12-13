@@ -88,6 +88,11 @@
     <p id="radmsg" class="note"></p>
     <ul id="stations"></ul>
 
+    <h1 style="margin-top:64px">Headphone sound</h1>
+    <p class="sub">Paste parametric equalizer settings for your headphones, as AutoEq and Equalizer APO write them. They become a preset under Settings, Sound.</p>
+    <form id="eqform"><div class="row"><input id="eqname" maxlength="40" placeholder="Name, such as the headphones'"></div><div class="row"><textarea id="eqtext" class="field" aria-label="Equalizer settings" rows="6" placeholder="Filter 1: ON PK Fc 105 Hz Gain -2.2 dB Q 0.70"></textarea></div><div class="row"><button class="primary">Save preset</button></div></form>
+    <p id="eqmsg" class="note"></p>
+
     <h1 style="margin-top:64px">Scrobbling</h1>
     <p class="sub">Keep a record of what you play on ListenBrainz or Last.fm. Plays wait on the Kindle while it's offline and go out once it's back on Wi-Fi.</p>
     <div class="overline"><span>ListenBrainz</span><span id="lbstate"></span></div>
@@ -137,6 +142,14 @@ $('code').addEventListener('input', () => {
   if ($('code').value.length === 4) { code = $('code').value; sessionStorage.setItem('sleeve-code', code); start(); }
 });
 $('gateform').addEventListener('submit', (e) => e.preventDefault());
+$('eqform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const j = JSON.parse(await api('POST', 'eq', JSON.stringify({ name: $('eqname').value, text: $('eqtext').value })));
+    $('eqmsg').textContent = 'Saved' + (j.found > j.bands ? ' the first ' + j.bands + ' of ' + j.found + ' bands' : '') + '. Pick it on the Kindle under Settings, Sound, Preset.';
+    $('eqtext').value = '';
+  } catch (x) { $('eqmsg').textContent = x.text; }
+});
 
 async function refresh() {
   try {
