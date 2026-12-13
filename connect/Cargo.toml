@@ -1,0 +1,23 @@
+[package]
+name = "sleeve-connect"
+version = "0.1.0"
+edition = "2021"
+description = "Spotify Connect receiver for Sleeve on a Kindle, built on librespot: samples on stdout, events on SLEEVE_EVENT_FD, commands on stdin"
+
+[dependencies]
+librespot-core = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-connect = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-playback = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+librespot-discovery = { version = "0.8.0", default-features = false, features = ["with-libmdns", "rustls-tls-webpki-roots"] }
+librespot-metadata = { version = "0.8.0", default-features = false, features = ["rustls-tls-webpki-roots"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "signal", "time"] }
+futures-util = "0.3"
+log = "0.4"
+env_logger = { version = "0.11", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

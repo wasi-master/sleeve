@@ -1,0 +1,16 @@
+.DS_Store
+._*
+/build/
+/dist/
+/connect/target/
+# Libraries copied off the Kindle (/usr/lib and /lib). See NOTES.md to refill.
+/sysroot/
+__pycache__/
+.pytest_cache/
+.venv/
+*.egg-info/
+# Built by the spikes
+/spike/audio/pcmdec
+/spike/screen/nowplaying
+/spike/screen/inc/
+*.raw

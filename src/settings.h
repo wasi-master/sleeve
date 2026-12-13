@@ -1,0 +1,54 @@
+/* User settings, kept in DATA_DIR/settings.conf as key=value lines.
+ * Both processes read it; the UI writes it and tells the daemon. */
+#ifndef SLEEVE_SETTINGS_H
+#define SLEEVE_SETTINGS_H
+
+/* Library tabs; the numbers are the UI's tab ids, shown Recent first */
+enum { TAB_ALBUMS, TAB_ARTISTS, TAB_SONGS, TAB_PLAYLISTS, TAB_FOLDERS, TAB_RECENT, TAB_GENRES, TAB_PODCASTS, TAB_RADIO,
+       NTAB_KINDS };
+enum { RG_OFF, RG_TRACK, RG_ALBUM };
+enum { START_LIBRARY, START_NOW };
+
+typedef struct {
+    unsigned tabs;        /* bit per TAB_*, which Library tabs show */
+    int start_tab;        /* TAB_* the Library opens on */
+    int start_view;       /* START_*: open on Now Playing when music is playing */
+    int levelling;        /* RG_* */
+    int resume;           /* remember the place in long files and podcast episodes */
+    int upload_code;      /* Wi-Fi upload asks for the code on screen */
+    int upload_port;
+    /* sound: dB steps of 2, -12..12; balance -10 (left) .. 10 (right) */
+    int bass, treble, eq[5], balance, mono;
+    int crossfade;        /* seconds, 0 = gapless */
+    /* display */
+    int theme;            /* THEME_* */
+    int text_large;
+    int status_bar;       /* a strip on top with the time, Wi-Fi, Bluetooth, battery, play state and sleep countdown */
+    int screen_timeout;   /* minutes until the sleep screen, 0 = never */
+    int idle_sleep;       /* the same while nothing plays; the Kindle then suspends */
+    int progress_rate;    /* PROGRESS_*: how often Now Playing redraws (battery) */
+    /* library and storage */
+    int min_len;          /* skip files shorter than this many seconds */
+    int cache_gb;         /* server song cache limit */
+    int lookup;           /* find missing covers and lyrics on the internet while playing */
+    /* podcasts */
+    int pod_autodl;       /* download the newest episode of each show */
+    int pod_delete_played;/* episodes heard to the end leave the Kindle */
+    int pod_speed;        /* percent, 100 = as recorded; audiobooks keep theirs in SPEED_FILE */
+    int pod_skip_back, pod_skip_fwd;   /* seconds the Now Playing skip buttons jump */
+    /* Spotify Connect */
+    int spotify;          /* show up as a speaker in the Spotify app */
+    int spotify_rate;     /* kbit/s: 96, 160 or 320 */
+} Settings;
+
+enum { THEME_LIGHT, THEME_DARK };
+enum { PROGRESS_SECOND, PROGRESS_10S, PROGRESS_TRACK };
+#define EQ_BANDS 5
+extern const int eq_freqs[EQ_BANDS];
+void settings_reset(void);
+
+extern Settings cfg;
+void settings_load(void);
+int  settings_save(void);   /* 0 on success */
+
+#endif

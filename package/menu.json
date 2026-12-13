@@ -1,0 +1,24 @@
+{
+  "items": [
+    { "name": "Sleeve music player", "priority": 0, "action": "/mnt/us/extensions/sleeve/launch.sh", "exitmenu": true },
+    { "name": "Play / pause", "priority": 1, "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl TOGGLE", "exitmenu": false },
+    { "name": "Next track", "priority": 2, "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl NEXT", "exitmenu": false },
+    { "name": "Previous track", "priority": 3, "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl PREV", "exitmenu": false },
+    { "name": "Volume up", "priority": 4, "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl VOLUP", "exitmenu": false },
+    { "name": "Volume down", "priority": 5, "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl VOLDOWN", "exitmenu": false },
+    {
+      "name": "Sleep timer",
+      "priority": 6,
+      "items": [
+        { "name": "15 minutes", "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl SLEEP 15", "exitmenu": false },
+        { "name": "30 minutes", "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl SLEEP 30", "exitmenu": false },
+        { "name": "45 minutes", "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl SLEEP 45", "exitmenu": false },
+        { "name": "1 hour", "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl SLEEP 60", "exitmenu": false },
+        { "name": "End of track", "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl SLEEP track", "exitmenu": false },
+        { "name": "End of queue", "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl SLEEP queue", "exitmenu": false },
+        { "name": "Off", "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl SLEEP 0", "exitmenu": false }
+      ]
+    },
+    { "name": "Stop music", "priority": 7, "action": "/mnt/us/extensions/sleeve/bin/sleeve", "params": "ctl QUIT", "exitmenu": false }
+  ]
+}

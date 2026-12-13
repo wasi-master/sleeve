@@ -1,0 +1,92 @@
+# Sleeve
+
+A music player for jailbroken Kindles, built to look like a record shop rather than a settings menu. Album covers fill the screen, the type is set in Fraunces and Inter, and every control is big enough for a thumb. Written for the Kindle Paperwhite 12th generation on firmware 5.20.x (kindlehf). Audio goes out over Bluetooth through Amazon's own `mixersink`, so pair headphones in the Kindle settings first.
+
+## Install
+
+1. Copy `dist/extensions/sleeve` to `extensions/sleeve` on the Kindle's USB drive (or unzip `dist/zip/Sleeve-<version>.zip` onto the drive, which also installs the library tile below). KUAL/KUALA then shows **Sleeve music player**.
+2. If you use KOReader, also copy `dist/koreader/plugins/sleeve.koplugin` to `koreader/plugins/`. The entry appears under Tools, and its menu can also play/pause, skip, change volume and set the sleep timer without opening Sleeve.
+3. Put albums in a folder called `music` at the top of the drive, one folder per album (folders may nest; albums are grouped by their tags, with the folder name only as a fallback). MP3, FLAC, WAV, Ogg Vorbis, Opus and AAC (M4A/M4B/AAC files) are read; M3U/M3U8 files become playlists, and playlists can be created and edited in Sleeve, which writes them back to `music/Playlists/`.
+
+Cover art comes from the embedded picture first, else `cover.jpg`, `folder.jpg`, `front.jpg`, `cover.png`, `folder.png`, `Cover.jpg`, `Folder.jpg` or `AlbumArt.jpg` in the album folder. Server albums fetch their covers from the server. Albums without art get a drawn sleeve.
+
+## Using it
+
+- Tap an album, artist, song or playlist. Swipe sideways to turn pages. The Library tabs are Albums, Artists, Songs, Playlists, Folders, Recent, Genres, Podcasts and Radio — turn them on or off and pick which one Sleeve opens on in Settings › Library (Genres starts off, so nine tabs don't crowd the row). Tap the A–Z label on a tab row to sort that tab (Albums and Songs also sort by Artist/Album, Recently added and Longest).
+- Long-press a song or album for its menu: play next, add to queue, add to (or create) a playlist, go to album/artist, song radio, file info and more. The queue screen can reorder and remove entries.
+- On Now Playing, swipe left or right to skip and down to go back. Tap the cover to pause. A sleep timer (15/30/45/60 minutes, with a fade-out; or end of track/queue) is on the Now Playing sheet, in the KOReader menu and in KUAL/KUALA.
+- Settings › Sound has a five-band equalizer with bass and treble shelves, balance and mono. Settings › Playback has crossfade (0–12 s), ReplayGain volume levelling (off, by track or by album) and resume for long files. Display offers a light or dark theme, larger text, an optional status bar (time, Wi-Fi, Bluetooth, battery), screen sleep timeout and a slower Now Playing clock to save battery.
+- **Battery.** When nothing has played and nobody has touched the screen for 5 minutes, Sleeve shows its sleep screen and lets the Kindle suspend. The power button wakes it. Pressing the power button yourself does the same sooner. After a pause with headphones connected, the Kindle stays awake for 5 minutes so their button still works. Downloads, syncs and uploads finish first. Change the time in Settings › Display › Sleep when nothing plays. While music plays and the screen is left alone, the clock on Now Playing moves every half minute, and a touch brings it back to normal.
+- The power button puts up a poster of the current song and turns the light off; press it again to wake. Music keeps playing.
+- **Podcasts** and **Radio** are library tabs. "Find podcasts" searches Apple's directory or shows the top chart; "Find stations" searches radio-browser.info by name or genre. New episodes download on their own when Sleeve checks a show (every 3 hours while you look at the tab), and an episode heard to the end is marked played and deleted. Settings › Playback changes both, along with the skip buttons (15 s back, 30 s forward).
+- Playback speed runs from 0.75× to 2.5× and voices keep their pitch. The button sits at the bottom of Now Playing for podcasts and audiobooks. Podcasts share one speed; each audiobook keeps its own. Sleeve treats a song as an audiobook when it is an M4B file, has an audiobook or spoken-word genre, lies in an "Audiobooks" folder, runs 20 minutes or more, or belongs to an album whose files average 15 minutes.
+- The Playlists tab starts with Favourites and three lists Sleeve keeps itself: Most played, Recently added and Long tracks (ten minutes or more). A song counts as played after half its length or four minutes. These lists can't be edited, but their songs can be added to your own.
+- **Bookmarks** keep named places in audiobooks, long files and podcast episodes. Tap the bookmark on Now Playing, then "Add one here"; the name is optional. Tap a bookmark to play from it, or hold it to rename or delete it. All of them are also listed in the Recent tab.
+- Settings › Sound › Preset has Flat, More bass, Voice and More treble, plus up to six of your own. Turn on "Own sound for these headphones" while a pair is connected and its equalizer, balance and mono setting come back whenever that pair does. Every other pair shares one sound.
+- **Missing covers and lyrics** can be looked up. Hold an album and tap "Find a cover", or hold a song and tap "Find lyrics". Settings › Library can do it by itself for songs as they play (off at first), or look for every missing cover at once. Covers come from Apple's catalogue and lyrics from LRCLIB, which are sent the artist, album, title and length. Your music folder isn't changed, and a wrong match can be removed from the same menu.
+- Radio plays MP3, AAC, Ogg Vorbis and Opus streams, including .pls, .m3u/.m3u8, .asx and .xspf playlist links. HLS stations aren't supported and say so.
+- **Media servers** (Settings › Add music › Media servers): Jellyfin, Emby, Plex and Navidrome/Subsonic servers can be added, browsed and synced into the library, and their playlists can be kept on the Kindle. Tap a server to change its name, address or account, pick one music library, set the sound quality and how often it syncs, clear its kept songs or remove it. **Sleeve Helper** — the companion program in `server/`, on a computer or on the Kindle itself — is a server type of its own: it serves your YouTube Music, YouTube, Spotify, SoundCloud, Deezer, Qobuz and Tidal libraries (set it up from "Sleeve Helper" on the Media servers screen). It can also be reached away from home, or run on a rented server, for one person or several: see [server/HOSTING.md](server/HOSTING.md). On the Kindle it runs from the optional `./build-helper-kindle.sh` build, bound to 0.0.0.0:4542 with the firewall closed until phone sign-in setup, and signs in to YouTube with a cookies.txt file pasted from a phone.
+- Scrobbling sends what you play to ListenBrainz, Last.fm or both. Connect on the Wi-Fi upload page from a phone: paste a ListenBrainz token, or enter a Last.fm API key and secret and approve Sleeve on last.fm. Settings › Scrobbling shows what's connected and sent, and can pause or disconnect. Plays wait in a queue while the Kindle is offline. Podcasts and radio aren't scrobbled. Plays of songs from a Subsonic server (Navidrome and friends) are also reported to that server.
+- The Wi-Fi upload page can also subscribe to a podcast by feed address, import an OPML file from another podcast app, and add a station by its stream address.
+- **Spotify Connect** (Settings › Spotify Connect, off at first) makes the Kindle a speaker in the Spotify app. With the phone on the same Wi-Fi, open Devices in the app and pick Kindle. Needs Spotify Premium. The Kindle shows up while Sleeve is open or playing, and for 15 minutes after. Your own queue pauses and stays where it was; the buttons on the Kindle and the headphones control Spotify until you play something in Sleeve or move playback elsewhere.
+- Closing Sleeve with the X hands the screen back to KUAL/KUALA or KOReader. Music carries on; use **Stop music** in the Sleeve KUAL/KUALA menu (or the KOReader plugin's menu) to stop it. The daemon also quits on its own after 15 idle minutes.
+- Without Wi-Fi, Sleeve plays what is on the Kindle and skips server songs that aren't. A download that breaks off carries on where it stopped, and Media servers has a button to turn Wi-Fi on.
+
+Data lives in `.sleeve/` on the drive: `settings.conf`, `servers.conf`, the library cache (`library.tsv`), cover cache (`art/`), favourites, the queue, play order, speeds (`speeds.tsv`), bookmarks (`bookmarks.tsv`), play counts (`plays.tsv`), presets and headphone sounds (`sound.tsv`), looked-up covers and lyrics (`found/`), resume points, history and sort choices, `remote/` (server catalogues, covers and the song cache), `spotify/` (Connect credentials), `helper/` (the on-Kindle helper's files, when used), `podcasts/` (feeds, episode lists, downloads in `podcasts/dl`), `radio/stations.tsv`, `scrobble.conf` with its queues in `scrobble/`, and logs (`ui.log`, `daemon.log`, `launch.log`).
+
+## Building
+
+Needs Zig (`brew install zig`) and Homebrew's cairo, freetype and harfbuzz headers. No Docker or Kindle SDK: the binary links against the device's own libraries kept in `sysroot/`.
+
+```sh
+./build.sh                     # bin + dist/
+./deploy.sh                    # copy to a Kindle over SSH (KINDLE=, PORT=)
+./build-connect.sh             # the Spotify receiver; run before build.sh (needs Rust with the armv7-unknown-linux-gnueabihf target)
+SLEEVE_TEST_DIR=/path/with/music-and-data ./build-host.sh
+tests/run.sh                   # queue, play count and sound tests; needs only a C compiler
+tests/run-servers.sh           # adding and changing media servers; run build-host.sh first
+build/host/sleeve snapshot build/snap   # render every screen to PNG on a Mac
+build/host/sleeve radio jazz            # search stations
+build/host/sleeve stream <url> 10       # decode a station for 10 s, print its name and song
+build/host/sleeve pod search <words>    # also: pod sub <feed>, pod list, pod eps <key>, pod get <pod:path>
+```
+
+To build a Last.fm API key in, so nobody has to enter one, add `-DSLEEVE_LASTFM_KEY='"…"' -DSLEEVE_LASTFM_SECRET='"…"'` to the flags in `build.sh`.
+
+## Layout
+
+| File | What it does |
+|------|--------------|
+| `src/ui.c` | Screens, hit testing, gestures, sleep poster |
+| `src/daemon.c` | Playback: miniaudio decode, GStreamer `appsrc ! volume ! mixersink`, queue, Bluetooth, suspend lock |
+| `src/gfx.c` | Cairo canvas, 16-level quantize, dirty-region e-ink updates, HarfBuzz text, icons |
+| `src/library.c`, `src/tags.c` | Folder scan, ID3, FLAC/Vorbis-comment and MP4 tags (incl. ReplayGain), durations, cache, playlist read/write |
+| `src/art.c` | Cover decode, resize, dithering, drawn covers |
+| `src/input.c` | evdev multitouch and power key |
+| `src/mp3index.c` | Finds frames in MP3s so long files seek at once (included by `decode.c`) |
+| `src/keyboard.c` | On-screen keyboard and text fields (included by `ui.c`) |
+| `src/stretch.c` | Playback speed without a pitch change (WSOLA) |
+| `src/ui_listen.c` | Podcast and Radio tabs, show page, find screens (included into `ui.c`) |
+| `src/ui_marks.c`, `src/ui_sound.c`, `src/ui_found.c` | Bookmarks, sound presets, cover and lyrics lookup screens (included into `ui.c`) |
+| `src/plays.c` | Play counts for the automatic playlists |
+| `src/sound.c` | Sound presets and each pair of headphones' own sound |
+| `src/lookup.c` | Finds missing covers (Apple) and lyrics (LRCLIB) in the background |
+| `src/stream.c` | Internet radio: HTTP ring buffer, ICY titles, playlists, reconnects |
+| `src/podcast.c` | RSS reading, subscriptions, episode downloads, played state, directory search |
+| `src/radio.c` | Saved stations and radio-browser.info search |
+| `src/scrobble.c` | ListenBrainz and Last.fm (plus play reports to Subsonic servers): play counting, offline queue, sender thread |
+| `src/remote.c` | Media servers (Jellyfin, Emby, Plex, Subsonic) and Sleeve Helper: sign-in, sync, streaming, keeps |
+| `src/qr.c` | QR codes, for connecting a helper with a phone |
+| `src/settings.c` | `settings.conf` load/save shared by UI and daemon |
+| `src/dsp.c` | Equalizer, bass/treble, balance and mono applied to decoded PCM |
+| `src/mp4dec.c` | AAC in M4A/M4B files and raw ADTS streams, via libfaad3 |
+| `src/upload.c` | The Wi-Fi upload server (`/api/hello|list|f/…`) that runs while the Upload screen is open |
+| `src/main.c` | Entry point and host CLI modes (`scan`, `ctl`, `pod`, `radio`, `stream`, `scrobble`, `remote`, `upload`, …) |
+| `server/` | Sleeve Helper: Python companion serving YouTube Music, YouTube, Spotify, SoundCloud, Deezer, Qobuz and Tidal libraries |
+| `connect/` | `sleeve-connect`, the Spotify Connect receiver: Rust, on librespot 0.8 |
+| `src/connect.c`, `src/daemon_spotify.c` | Runs the receiver; the player's Spotify mode |
+| `src/phone.c` | `/api/` calls behind the Wi-Fi upload page (podcasts, radio, scrobbling) |
+| `package/launch.sh` | Pauses KOReader or the stock UI, saves and restores the screen |
+| `package/sleeve.koplugin/` | KOReader plugin: opens Sleeve and remote-controls playback, volume and the sleep timer |
+
+Fonts are under the SIL Open Font License (see `assets/fonts`). miniaudio and stb_image are public domain / MIT.

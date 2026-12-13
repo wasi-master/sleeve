@@ -1,0 +1,470 @@
+.TH FAAC 1 "2026-10-22" "3.0.1" "Freeware Advanced Audio Coder"
+
+.SH NAME
+faac \- open source MPEG-4 and MPEG-2 AAC encoder
+
+.SH SYNOPSIS
+.B faac
+.RI [ options ]
+.RI [\-o\  outfile ]
+.I infiles
+.RI ...
+.PP
+.RI < infiles >
+and/or
+.RI < outfile >
+can be "\-", which means stdin/stdout.
+
+.SH DESCRIPTION
+.B FAAC
+is an open source MPEG-4 and MPEG-2 AAC encoder, it is licensed under the LGPL license.
+It reads WAV or raw PCM and writes MP4/M4A/M4B, ADTS or raw AAC.
+Note that the quality of 
+.B FAAC
+is not up to par with the currently best AAC encoders available.
+
+.SH FEATURES
+.TP
+* Portable
+.TP
+* Fast
+.TP
+* AAC-LC, HE-AAC v1 (SBR), and HE-AAC v2 (PS) support
+
+.SH HELP OPTIONS
+.TP
+.BR -h
+Short help on using FAAC
+.TP
+.BR -H
+Description of all options for FAAC
+.TP
+.BR --license
+License terms for FAAC.
+.TP
+.BR --help-qual
+Quality-related options
+.TP
+.BR --help-io
+Input/output options
+.TP
+.BR --help-mp4
+MP4 specific options
+.TP
+.BR --help-advanced
+Advanced options, only for testing purposes
+
+.SH QUALITY-RELATED OPTIONS
+.B Rate control:
+.B -q
+holds a quality and lets the bitrate follow the material (VBR);
+.B -b
+holds an average over the file (ABR, the default at 128 kbps);
+.B -b --cbr
+holds it in every frame (CBR).
+.B --cap-rate
+bounds any single frame in any mode, so
+.B -q --cap-rate
+is capped VBR: constant quality, no frame above the cap.
+.B -q
+and
+.B -b
+are exclusive.
+.TP
+.BR --profile\ <\fIprofile\fP>
+Force the AAC profile:
+.B lc
+(Low Complexity),
+.B he-v1
+(High-Efficiency AAC v1, i.e. AAC-LC plus Spectral Band Replication),
+.B he-v2
+(HE-AAC v1 plus Parametric Stereo; requires stereo input and an encoder built with
+.BR encoder-ps=true ),
+or
+.B auto
+(default), which selects LC or HE-AAC v1 from the bitrate and sample rate:
+HE-AAC v1 from 8 kbit/s per channel up to 1 bit/s per Hz of sample rate, capped at
+48 kbit/s per channel (32 kbit/s at 32 kHz, 44.1 at 44.1 kHz, 48 at 48 kHz and above),
+for input of 32 kHz or more; AAC-LC otherwise.
+HE-AAC v1 targets low bitrates; its core is coded at half the input sample
+rate and reconstructed to full rate by SBR in the decoder.
+When built with encoder PS enabled, stereo AUTO uses HE-AAC v2 for explicit
+bitrates up to the sample-rate-dependent PS ceiling.
+(Alias:
+.BR --object-type ;
+accepts
+.B he-aac-v1
+and
+.B he-aac-v2
+as aliases for
+.B he-v1
+and
+.BR he-v2 ).
+.TP
+.BR --stereo-mode\ <\fImode\fP>
+Stereo coding mode:
+.B lr
+or
+.B 0
+(off, independent left/right),
+.B ms
+or
+.B 1
+(Mid/Side),
+.B is
+or
+.B 2
+(Intensity Stereo), or
+.B auto
+or
+.B 3
+(Mixed Mode, dynamic per-band Mid/Side and Intensity Stereo). Default is
+.B auto
+(3).
+(Alias:
+.BR --joint ).
+.TP
+.BR --no-pns
+Disable Perceptual Noise Substitution, which codes noise-like bands as a noise
+level instead of spectral lines. On by default.
+.TP
+.BR --no-tns
+Disable Temporal Noise Shaping, which reduces pre-echo on transients. On by
+default.
+.TP
+.BR -q\ <\fIquality\fP>
+Constant quality, 1..5000, default 100 (VBR). Higher is better and costs
+more bits. The bitrate follows the material, so one quality can take twice
+the bits on one recording as on another, and it moves between releases as
+the encoder is tuned. With
+.B --object-type auto
+a quality up to 75 uses HE-AAC v1; from 76 it is AAC-LC at a much higher
+bitrate. Use
+.B -b
+for a predictable size.
+.TP
+.BR -b\ <\fIbitrate\fP>
+Set average bitrate (ABR) to approximately <bitrate> kbps.
+Max. ~500 kbps (stereo).
+.TP
+.B \-\-cbr
+Hold the
+.B -b
+bitrate as a constant bitrate (CBR). A bit reservoir models the decoder's
+input buffer (6144 bits per channel): every frame fits what the buffer holds,
+a frame that would otherwise overflow it is stuffed up to it, and the stream
+lands on its rate exactly. ADTS output declares the buffer fullness in every
+header; MP4 output declares the buffer size and maxBitrate equal to
+avgBitrate. Meant for constant-rate channels and matched-bitrate comparisons:
+on a file or a packet network the stuffing is bytes for nothing, and a
+transient may take only what the buffer holds where ABR lets it take several
+times the mean.
+.TP
+.BR \-\-cap\-rate\ <\fIbitrate\fP>
+Cap any single frame at <bitrate> kbps, for packet-oriented transports that drop
+an oversized frame rather than splitting it, and for bounding VBR. Must be at
+least the
+.B -b
+bitrate. A ceiling, not a second average: frames that already fit are left
+alone, so the stream stays ABR or VBR, except that a frame right after a band
+cut codes its short windows as a single group. Every frame fits: quality is backed off
+first, then the top bands are dropped. Only a cap below an empty frame's headers,
+section data and SBR (about 290 bits stereo LC, 470 HE) can be exceeded.
+.TP
+.BR -c ,\  --bandwidth\ <\fIfreq\fP>
+Cut the audio off above <freq> Hz. Left out, the encoder chooses the cutoff
+from the bitrate, between 14 and 19 kHz on most stereo settings; VBR codes up
+to 19 kHz, or the full band for input above 48 kHz at the default quality or
+higher. It is printed at the start of the encode. Set it as high as half
+the sample rate to keep everything; the bitrate rises with it. HE-AAC sets its
+own cutoff and ignores this. The actual frequency is adjusted to a band edge.
+(Alias:
+.BR --cutoff ).
+.SH INPUT/OUTPUT OPTIONS
+WAV input supports RIFF and RF64, including files larger than 4 GiB.
+Input is read incrementally, including from stdin.
+WAV streams with an unknown data size (0xFFFFFFFF) are read to EOF.
+.TP
+.BR -o\ <\fIfilename\fP>
+Set output file name (only for one input file). Format is auto-detected from
+extension (.aac/.adts -> ADTS, .m4a/.mp4/.m4b -> MP4; default: MP4).
+.TP
+.BR --stream-format\ <\fIauto|mp4|adts|raw\fP>
+Select output stream container format.
+.B -a
+is an alias for
+.B adts
+and
+.B -r
+is an alias for
+.BR raw .
+.TP
+.BR -a
+Use ADTS stream output format. Generate ADTS transport stream output.
+.TP
+.BR -
+Use stdin/stdout.
+If you simply use a hyphen/minus sign instead
+of a filename, FAAC can encode directly from stdin,
+thus enabling piping from other applications and utilities. The
+same works for stdout as well, so FAAC can pipe its output to
+other apps such as a server.
+.TP
+.BR -v\ <\fIverbose\fP>
+Set verbosity level from 0 through 2: -v0 is quiet mode and suppresses progress; -v1 is default progress; -v2 adds a detailed summary block.
+.TP
+.BR -r
+Use RAW AAC output file.
+Generate raw AAC bitstream (i.e. without any headers).
+Not advised: raw AAC files are practically useless.
+.TP
+.BR -P ,\  --raw-pcm
+Raw PCM input mode (default 44100 Hz, 16-bit, stereo). (Alias:
+.BR --pcmraw ).
+Raw PCM input mode (default: off, i.e. expecting a WAV header;
+necessary for input files or bitstreams without a header; using
+only -P assumes the default values for -R, -B and -C in the
+input file).
+.TP
+.BR \-\-rate\ <\fIauto|keep|hz\fP>
+Choose the output sample rate. The default, \fBauto\fP, chooses a rate from
+the input rate and rate-control mode. With ABR or CBR, it can downsample
+input above 48 kHz to 44.1 or 48 kHz, and input above 32 kHz up to 48 kHz to 32 kHz when AAC-LC
+is selected at 11 kbit/s per channel or less (44.1 kHz multiples) or 19 kbit/s per
+channel or less (48 kHz multiples), and 48 kHz stereo input to 32 kHz when HE-AAC is
+selected at 5 kbit/s per channel or less. With
+VBR, it keeps the input rate when supported, capped at 96 kHz. This is separate
+from \fB--profile auto\fP, which selects AAC-LC or HE-AAC v1. Downsampling
+input above 48 kHz uses FAAR High, which costs more CPU than FAAR's default Good preset. Use
+\fBkeep\fP to bypass automatic selection and preserve the input rate; input
+above 96 kHz is still reduced to 96 kHz, the highest AAC rate. A numeric rate explicitly requests an output rate in Hz; it must
+be lower than the input rate and one of the AAC-supported rates from 7350 to
+96000 Hz.
+.TP
+.BR -R ,\  --raw-rate\ <\fIsamplerate\fP>
+Raw PCM input rate. (Alias:
+.BR --pcmsamplerate ).
+Raw PCM input sample rate in Hz (default: 44100 Hz, max. 96 kHz).
+.TP
+.BR -B ,\  --raw-bits\ <\fIsamplebits\fP>
+Raw PCM input sample size (8, 16 (default), 24 or 32 bits). (Alias:
+.BR --pcmsamplebits ).
+Raw PCM input sample size (default: 16, also possible 8, 24, 32
+bit fixed or float input).
+.TP
+.BR -C ,\  --raw-channels\ <\fIchannels\fP>
+Raw PCM input channels. (Alias:
+.BR --pcmchannels ).
+Raw PCM input channels (default: 2, max. 8).
+.TP
+.BR -X ,\  --raw-endian
+Swap raw PCM input byte order. (Alias:
+.BR --pcmswapbytes ).
+Raw PCM input is read big-endian by default; -X reads it little-endian,
+which is what faad -f raw writes. Piping faad -w (WAV) into faac needs no option.
+.TP
+.BR -I\ <\fIC[,LFE]\fP>
+Input channel positions of the Center and LFE channels, counted from 1; the default
+is 3,4. Use it only for a multichannel file whose channels are not already in the
+order below.
+.PP
+With the default, faac reads the channels in this order:
+.PP
+.TS
+box;
+lb lb
+r l.
+Channels	Input order
+_
+3	L R C
+4	L R C BC
+5	L R C Ls Rs
+6	L R C LFE Ls Rs
+8	L R C LFE BL BR SL SR
+.TE
+.PP
+Six and eight channels always include an LFE. Other counts, such as 7 channels or
+6 channels without an LFE, are not supported.
+.PP
+Channels are coded by position. For a WAVE_FORMAT_EXTENSIBLE file faac does not use
+the channel mask to reorder anything; it prints a warning when the mask is not the
+order above (quad or 6.0, for example), because those channels would be coded as the
+wrong speakers.
+.TP
+.BR --ignorelength
+Ignore the WAV data length in the header and read to EOF.
+Use for an incorrect length; RF64 input does not require this option.
+.TP
+.BR --overwrite
+Overwrite existing output file
+.TP
+.BR --drc\ <\fIprofile\fP>
+Write dynamic range control metadata (ISO/IEC 14496-3 dynamic_range_info) so a decoder that applies it can compress the program. The profile is one of \fBoff\fP (default), \fBfilm\fP, \fBfilm-light\fP, \fBmusic\fP, \fBmusic-light\fP or \fBspeech\fP. The \fB-light\fP profiles use a wider null band around the reference level, so less of the program is changed. Gains follow a BS.1770 K-weighted loudness measured on the input. A decoder applies the metadata only when asked, for example with \fBfaad --drc-cut\fP, \fB--drc-boost\fP and \fB--drc-target-level\fP. Requires an encoder built with \fBencoder-drc=true\fP (the default).
+.TP
+.BR --drc-ref-level\ <\fILUFS\fP>
+Set the program reference level of the content in LUFS (range: -31.75 to 0.0; default: -23.0). The profile's null band is centered on it. Requires \fB--drc\fP.
+Use the content's actual loudness. A decoder that normalizes to a target level (\fBfaad --drc-target-level\fP) shifts the output by the target minus this level, so a loud master left at the default can clip.
+.SH MP4 SPECIFIC OPTIONS
+.TP
+.BR --tag\ <\fItagname=tagvalue\fP>
+Add named tag (iTunes '----'). Separated by an equals sign or comma. Enclose in
+quotes if the name or value contains spaces (e.g. \-\-tag "copyright=John Doe").
+.TP
+.BR --artist\ <\fIname\fP>
+Set artist name
+.TP
+.BR --artistsort\ <\fIname\fP>
+Set artist sort order
+.TP
+.BR --composer\ <\fIname\fP>
+Set composer name
+.TP
+.BR --composersort\ <\fIname\fP>
+Set composer sort order
+.TP
+.BR --title\ <\fIname\fP>
+Set title/track name
+.TP
+.BR --genre\ <\fInumber|name\fP>
+Set genre number (0 to 191) or name (e.g., 14, Pop, or "Classic Rock"). Names ignore case,
+spacing and punctuation; any other text is stored as typed.
+.TP
+.BR --album\ <\fIname\fP>
+Set album/performer
+.TP
+.BR --albumsort\ <\fIname\fP>
+Set album sort order
+.TP
+.BR --albumartist\ <\fIname\fP>
+Set album artist
+.TP
+.BR --albumartistsort\ <\fIname\fP>
+Set album artist sort order
+.TP
+.BR --compilation
+Mark as compilation
+.TP
+.BR --track\ <\fInumber/total\fP>
+Set track number
+.TP
+.BR --disc\ <\fInumber/total\fP>
+Set disc number
+.TP
+.BR --year\ <\fInumber\fP>
+Set year
+.TP
+.BR --cover-art\ <\fIfilename\fP>
+Read cover art from <filename>
+Supported image formats are GIF, JPEG, PNG, and BMP.
+The format is detected from the contents; BMP requires valid file and DIB headers.
+.TP
+.BR --comment\ <\fIstring\fP>
+Set comment
+.TP
+.BR --lang\ <\fIcode3\fP>
+Set the ISO 639-2/T three-letter language code (e.g. eng, ger).
+.B --language
+is an alias.
+.TP
+.BR --creation-time\ <\fIvalue\fP>
+Set the MP4 creation and modification time:
+.B auto
+(the input file's modification time),
+.B now
+or a Unix timestamp in seconds. Left out, the time is
+.B SOURCE_DATE_EPOCH
+if set, otherwise 0.
+.TP
+.BR --no-encoder-info
+Do not write the encoder tag
+.RI ( \[u00A9]too ).
+By default it holds the FAAC version, the rate, cutoff and object type,
+whether the input was resampled, and any options changed from their defaults,
+e.g.
+.IR "FAAC x.y.z (hash), ABR 64kbps, cutoff 14500Hz, LC, stereo M/S, no TNS" .
+When resampling occurs, the rate field becomes a mapping such as
+.IR "48000Hz->32000Hz" .
+Without it, output no longer varies with the FAAC build, so identical audio gives byte-identical files.
+.TP
+.BR --faststart
+Write the index
+.RI ( moov )
+before the audio data, so the file starts playing while it downloads.
+The file is rewritten when encoding ends, which takes a little longer; the output must be
+seekable and readable.
+By default the index is written last.
+.SH EXAMPLES
+Encode to
+.BR song.m4a :
+.IP
+.B faac song.wav
+.PP
+Encode at an average 128 kbit/s:
+.IP
+.B faac -b 128 -o out.m4a song.wav
+.PP
+Encode with variable bitrate:
+.IP
+.B faac -q 100 -o out.m4a song.wav
+.PP
+Low bitrate stereo with HE-AAC v1:
+.IP
+.B faac --profile he-v1 -b 48 -o out.m4a song.wav
+.PP
+Write a plain ADTS stream instead of an MP4 file:
+.IP
+.B faac --stream-format adts -b 128 -o out.aac song.wav
+.PP
+Encode a 5.1 WAV file:
+.IP
+.B faac -b 384 -o movie.m4a movie51.wav
+.PP
+Re-encode an AAC file by piping the decoder into the encoder:
+.IP
+.B faad -w in.m4a | faac -b 128 -o out.m4a -
+.PP
+Encode headerless 16-bit little-endian stereo PCM at 48 kHz:
+.IP
+.B faac -P -X -R 48000 -C 2 -b 128 -o out.m4a in.pcm
+.PP
+Encode a 5.1 file whose channels are in AAC order (center first, LFE last):
+.IP
+.B faac -I 1,6 -b 384 -o out.m4a movie51-aac-order.wav
+.SH ADVANCED OPTIONS, ONLY FOR TESTING PURPOSES
+.TP
+.BR --mpeg-version\ <2|4>
+Force AAC MPEG version, 2 or 4. (Alias:
+.BR --mpeg-vers ).
+.TP
+.BR --block-type\ <normal|noshort|nolong>
+Enforce block type (normal/0 = both (default); noshort/1 = no short; nolong/2 = no long). (Alias:
+.BR --shortctl ).
+.SH PATENTS
+The use of this software may require the payment of patent royalties. Consider
+this before building derivative works; the authors give no warranty or
+indemnification against patent claims.
+.SH SEE ALSO
+.BR faad (1),
+.BR faam (1),
+.BR faar (1)
+.PP
+.BR faad (1)
+is the AAC decoder.
+It is built and installed unless the
+.B decoder
+build option is disabled.
+.PP
+.BR faam (1)
+is the MP4 muxer and tag tool.
+It is built and installed unless the
+.B muxer
+build option is disabled.
+.SH AUTHORS
+.B FAAC
+was written by M. Bakker.
+.PP
+.nh 2
+Developed and maintained by Krzysztof Nikiel <knik@users.sourceforge.net>.
+.PP
+This manpage was written by Fabian Greffrath <fabian@debian\-unofficial.org> for the Debian Unofficial project (but may be used by others, of course).
+.nh 1

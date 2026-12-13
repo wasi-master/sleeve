@@ -1,0 +1,22 @@
+# /etc/systemd/system/sleeve-helper.service
+[Unit]
+Description=Sleeve Helper
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=sleeve
+StateDirectory=sleeve-helper
+StateDirectoryMode=0700
+Environment=SLEEVE_HELPER_HOME=/var/lib/sleeve-helper
+Environment=HOME=/var/lib/sleeve-helper
+ExecStart=/opt/sleeve-helper/bin/sleeve-helper host --public-url https://music.example.com
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

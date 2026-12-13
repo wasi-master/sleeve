@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sleeve · Upload</title>
+<style>
+  :root { --ink: #111; --mid: #666; --rule: #ddd; --paper: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; color: var(--ink); background: var(--paper); }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font: 400 52px/1.05 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -0.01em; margin: 0 0 6px; }
+  .sub { color: var(--mid); margin: 0 0 32px; }
+  .drop { border: 2px dashed #999; border-radius: 18px; padding: 44px 24px; text-align: center; transition: background .15s, border-color .15s; }
+  .drop.over { background: #f3f3f3; border-color: var(--ink); }
+  .drop strong { display: block; font-size: 20px; margin-bottom: 6px; }
+  .btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  button, .btn { font: 600 15px/1 inherit; font-family: inherit; border-radius: 999px; padding: 13px 22px; border: 2px solid var(--ink); background: var(--paper); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--ink); color: var(--paper); }
+  button:disabled { opacity: .4; cursor: default; }
+  input[type=file] { display: none; }
+  .overline { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--mid); margin: 40px 0 8px; display: flex; justify-content: space-between; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li .meta { color: var(--mid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  li .bar { height: 4px; background: var(--rule); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  li .bar i { display: block; height: 100%; background: var(--ink); width: 0; }
+  li.done .meta { color: var(--ink); }
+  li.err .meta { color: #a00; }
+  .x { border: 0; padding: 6px 10px; font-size: 20px; line-height: 1; color: var(--mid); background: none; }
+  .x:hover { color: var(--ink); }
+  .gate { max-width: 360px; margin: 18vh auto 0; text-align: center; }
+  .gate input { font: 600 40px/1 inherit; font-family: inherit; letter-spacing: .4em; text-align: center; width: 100%; padding: 14px 0 14px .4em; border: 0; border-bottom: 3px solid var(--ink); outline: 0; margin: 24px 0; }
+  .msg { color: #a00; min-height: 1.4em; }
+  .hidden { display: none !important; }
+  .folder { color: var(--mid); }
+  .row { display: flex; gap: 10px; margin-top: 10px; }
+  .row input, .field { flex: 1; min-width: 0; font: inherit; padding: 12px 14px; border: 2px solid var(--rule); border-radius: 12px; outline: 0; }
+  .row input:focus, .field:focus { border-color: var(--ink); }
+  .note { color: var(--mid); font-size: 14px; margin: 8px 0 0; }
+  .who { flex: 1; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--mid); }
+  .busy { opacity: .5; pointer-events: none; }
+</style>
+</head>
+<body>
+<main>
+  <section id="gate" class="gate hidden">
+    <h1>Sleeve</h1>
+    <p class="sub">Type the code shown on the Kindle.</p>
+    <form id="gateform"><input id="code" inputmode="numeric" maxlength="4" autocomplete="off" autofocus></form>
+    <p id="gatemsg" class="msg"></p>
+  </section>
+
+  <section id="app" class="hidden">
+    <h1>Add music</h1>
+    <p class="sub">Files go into the Kindle's <b>music</b> folder, keeping your folders. MP3, FLAC, Ogg, Oga, Opus, M4A, M4B, AAC and WAV, plus <b>.lrc</b> lyrics, cover images and .m3u/.m3u8 playlists.</p>
+    <div id="drop" class="drop">
+      <strong>Drop files or folders here</strong>
+      <span class="folder">Optional: put them in a folder named</span>
+      <input id="dest" placeholder="e.g. Audiobooks" style="font: inherit; border: 0; border-bottom: 2px solid var(--rule); padding: 4px; width: 180px; text-align: center; outline: 0;">
+      <div class="btns">
+        <label class="btn" for="pickfiles">Choose files</label>
+        <label class="btn" for="pickdir">Choose a folder</label>
+      </div>
+      <input id="pickfiles" type="file" multiple>
+      <input id="pickdir" type="file" webkitdirectory multiple>
+    </div>
+
+    <div id="qhead" class="overline hidden"><span>Sending</span><span id="qsum"></span></div>
+    <ul id="queue"></ul>
+
+    <div class="overline"><span>On the Kindle</span><span id="free"></span></div>
+    <ul id="files"></ul>
+
+    <h1 style="margin-top:64px">Podcasts</h1>
+    <p class="sub">Paste a show's feed address, or move your subscriptions over from another app as an OPML file. The Kindle can also search for shows itself.</p>
+    <form id="podform" class="row"><input id="podurl" placeholder="https://example.com/feed.xml" autocomplete="off"><button class="primary">Subscribe</button></form>
+    <div class="row"><label class="btn" for="opml">Import OPML file</label><input id="opml" type="file" accept=".opml,.xml,text/xml"></div>
+    <p id="podmsg" class="note"></p>
+    <ul id="pods"></ul>
+
+    <h1 style="margin-top:64px">Radio</h1>
+    <p class="sub">Add a station by its stream address. Most stations list it on their website; Sleeve plays MP3, AAC, Ogg and Opus streams, but not HLS (.m3u8).</p>
+    <form id="radform"><div class="row"><input id="radname" placeholder="Name"></div><div class="row"><input id="radurl" placeholder="https://stream.example.com/live.mp3" autocomplete="off"><button class="primary">Add</button></div></form>
+    <p id="radmsg" class="note"></p>
+    <ul id="stations"></ul>
+
+    <h1 style="margin-top:64px">Scrobbling</h1>
+    <p class="sub">Keep a record of what you play on ListenBrainz or Last.fm. Plays wait on the Kindle while it's offline and go out once it's back on Wi-Fi.</p>
+    <div class="overline"><span>ListenBrainz</span><span id="lbstate"></span></div>
+    <form id="lbform" class="row"><input id="lbtoken" placeholder="User token, from listenbrainz.org/settings" autocomplete="off"><button class="primary">Connect</button></form>
+    <div id="lbon" class="row hidden"><span class="who" id="lbuser"></span><button id="lboff">Disconnect</button></div>
+    <div class="overline"><span>Last.fm</span><span id="lfmstate"></span></div>
+    <div id="lfmkey" class="hidden">
+      <p class="note">Last.fm needs an API account for Sleeve. Make one at last.fm/api/account/create (any name will do) and paste its key and shared secret here.</p>
+      <div class="row"><input id="lfmapikey" placeholder="API key" autocomplete="off"></div>
+      <div class="row"><input id="lfmsecret" placeholder="Shared secret" autocomplete="off"></div>
+    </div>
+    <div id="lfmstart" class="row"><button id="lfmgo" class="primary">Sign in to Last.fm</button></div>
+    <div id="lfmwait" class="hidden"><p class="note">Allow access on the Last.fm page that just opened, then come back here.</p><div class="row"><button id="lfmdone" class="primary">I've allowed it</button></div></div>
+    <div id="lfmon" class="row hidden"><span class="who" id="lfmuser"></span><button id="lfmoff">Disconnect</button></div>
+    <p id="scrmsg" class="note"></p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let code = sessionStorage.getItem('sleeve-code') || '';
+const OK = /\.(mp3|flac|wav|ogg|oga|opus|m4a|m4b|aac|lrc|m3u8?|jpe?g|png)$/i;
+
+function api(method, path, body, onprogress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open(method, '/api/' + path);
+    x.setRequestHeader('X-Sleeve-Code', code);
+    if (onprogress) x.upload.onprogress = (e) => e.lengthComputable && onprogress(e.loaded / e.total);
+    x.onload = () => x.status < 300 ? resolve(x.responseText) : reject({ status: x.status, text: x.responseText });
+    x.onerror = () => reject({ status: 0, text: 'The Kindle stopped answering. Is the Upload screen still open?' });
+    x.send(body || null);
+  });
+}
+const size = (b) => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+
+async function start() {
+  try { await api('GET', 'hello'); show(true); refresh(); }
+  catch (e) { show(false, e.status === 403 && code ? e.text : ''); }
+}
+function show(ok, msg) {
+  $('gate').classList.toggle('hidden', ok);
+  $('app').classList.toggle('hidden', !ok);
+  if (!ok) { $('gatemsg').textContent = msg || ''; $('code').value = ''; $('code').focus(); }
+}
+$('code').addEventListener('input', () => {
+  if ($('code').value.length === 4) { code = $('code').value; sessionStorage.setItem('sleeve-code', code); start(); }
+});
+$('gateform').addEventListener('submit', (e) => e.preventDefault());
+
+async function refresh() {
+  try {
+    const j = JSON.parse(await api('GET', 'list'));
+    $('free').textContent = size(j.free) + ' free';
+    j.files.sort((a, b) => a.p.localeCompare(b.p, undefined, { numeric: true }));
+    $('files').replaceChildren(...j.files.map((f) => {
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="name"></span><span class="meta"></span><button class="x" title="Delete">×</button>';
+      li.querySelector('.name').textContent = f.p;
+      li.querySelector('.meta').textContent = size(f.s);
+      li.querySelector('.x').onclick = async () => {
+        if (!confirm('Delete ' + f.p + ' from the Kindle?')) return;
+        try { await api('DELETE', 'f/' + enc(f.p)); li.remove(); } catch (e) { alert(e.text); }
+      };
+      return li;
+    }));
+    if (!j.files.length) $('files').innerHTML = '<li class="folder">No music yet.</li>';
+  } catch (e) { if (e.status === 403) show(false, e.text); }
+}
+
+const queue = [];
+let busy = false;
+function add(file, rel) {
+  rel = (rel || file.webkitRelativePath || file.name).replace(/^\/+/, '');
+  if (!OK.test(rel) || rel.split('/').some((p) => p.startsWith('.'))) return;
+  const dest = $('dest').value.trim().replace(/[\/\\]+/g, ' ').replace(/^\.+/, '');
+  if (dest) rel = dest + '/' + rel;
+  const li = document.createElement('li');
+  li.innerHTML = '<div class="name"><span></span><div class="bar"><i></i></div></div><span class="meta">waiting</span>';
+  li.querySelector('span').textContent = rel;
+  $('queue').append(li);
+  $('qhead').classList.remove('hidden');
+  queue.push({ file, rel, li });
+  summary();
+  pump();
+}
+function summary() {
+  const left = queue.length + (busy ? 1 : 0);
+  $('qsum').textContent = left ? left + ' to go' : 'all done';
+}
+async function pump() {
+  if (busy) return;
+  const job = queue.shift();
+  if (!job) { summary(); refresh(); return; }
+  busy = true; summary();
+  const bar = job.li.querySelector('i'), meta = job.li.querySelector('.meta');
+  try {
+    await api('PUT', 'f/' + enc(job.rel), job.file, (p) => { bar.style.width = (p * 100) + '%'; meta.textContent = Math.round(p * 100) + '%'; });
+    bar.style.width = '100%'; meta.textContent = 'done'; job.li.classList.add('done');
+  } catch (e) {
+    meta.textContent = e.text || 'failed'; job.li.classList.add('err');
+    if (e.status === 403) { busy = false; show(false, e.text); return; }
+  }
+  busy = false;
+  pump();
+}
+
+async function walk(entry, path) {
+  if (entry.isFile) {
+    await new Promise((res) => entry.file((f) => { add(f, path + f.name); res(); }, res));
+  } else if (entry.isDirectory) {
+    const r = entry.createReader();
+    let batch;
+    do {
+      batch = await new Promise((res) => r.readEntries(res, () => res([])));
+      for (const e of batch) await walk(e, path + entry.name + '/');
+    } while (batch.length);
+  }
+}
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
+drop.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  const items = [...e.dataTransfer.items].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (items.length) for (const it of items) await walk(it, '');
+  else [...e.dataTransfer.files].forEach((f) => add(f));
+});
+$('pickfiles').onchange = (e) => { [...e.target.files].forEach((f) => add(f, f.name)); e.target.value = ''; };
+$('pickdir').onchange = (e) => { [...e.target.files].forEach((f) => add(f)); e.target.value = ''; };
+
+// ---- podcasts, radio, scrobbling ----
+async function call(method, path, body) {
+  try { return JSON.parse(await api(method, path, body)); }
+  catch (e) {
+    if (e.status === 403) { show(false, e.text); throw e; }
+    let m = e.text; try { m = JSON.parse(e.text).error; } catch (_) {}
+    throw new Error(m || 'Something went wrong');
+  }
+}
+function busy(el, on) { el.classList.toggle('busy', on); }
+async function listen() {
+  let j;
+  try { j = await call('GET', 'listen'); } catch (e) { return; }
+  $('pods').replaceChildren(...j.podcasts.map((p) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="name"></span><span class="meta"></span><button class="x" title="Unsubscribe">×</button>';
+    li.querySelector('.name').textContent = p.title || p.url;
+    li.querySelector('.meta').textContent = p.episodes + ' episodes';
+    li.querySelector('.x').onclick = async () => {
+      if (!confirm('Unsubscribe from ' + p.title + '? Its downloaded episodes go too.')) return;
+      await call('DELETE', 'podcast/' + encodeURIComponent(p.key)); listen();
+    };
+    return li;
+  }));
+  if (!j.podcasts.length) $('pods').innerHTML = '<li class="folder">No podcasts yet.</li>';
+  $('stations').replaceChildren(...j.stations.map((s) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="name"></span><button class="x" title="Remove">×</button>';
+    li.querySelector('.name').textContent = s.name;
+    li.querySelector('.name').title = s.url;
+    li.querySelector('.x').onclick = async () => { await call('POST', 'station/remove', s.url); listen(); };
+    return li;
+  }));
+  if (!j.stations.length) $('stations').innerHTML = '<li class="folder">No stations saved yet.</li>';
+  const sc = j.scrobble;
+  $('lbform').classList.toggle('hidden', !!sc.lb);
+  $('lbon').classList.toggle('hidden', !sc.lb);
+  $('lbuser').textContent = sc.lb ? 'Connected as ' + sc.lb : '';
+  $('lbstate').textContent = sc.lb ? 'on' : '';
+  $('lfmon').classList.toggle('hidden', !sc.lastfm);
+  $('lfmstart').classList.toggle('hidden', !!sc.lastfm);
+  $('lfmkey').classList.toggle('hidden', !!sc.lastfm || sc.lastfm_key);
+  $('lfmuser').textContent = sc.lastfm ? 'Connected as ' + sc.lastfm : '';
+  $('lfmstate').textContent = sc.lastfm ? 'on' : '';
+  $('scrmsg').textContent = sc.error ? sc.error : (sc.lb || sc.lastfm) ? (sc.sent + ' plays sent' + (sc.waiting ? ', ' + sc.waiting + ' waiting' : '')) : '';
+}
+$('podform').onsubmit = async (e) => {
+  e.preventDefault();
+  const url = $('podurl').value.trim();
+  if (!url) return;
+  busy($('podform'), true); $('podmsg').textContent = 'Reading the feed…';
+  try { const j = await call('POST', 'podcast', url); $('podmsg').textContent = 'Subscribed to ' + (j.title || 'it') + '.'; $('podurl').value = ''; }
+  catch (err) { $('podmsg').textContent = err.message; }
+  busy($('podform'), false); listen();
+};
+$('opml').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  $('podmsg').textContent = 'Reading every feed in ' + f.name + '. This can take a minute…';
+  try {
+    const j = await call('POST', 'opml', await f.text());
+    $('podmsg').textContent = 'Added ' + j.added + ' podcast' + (j.added === 1 ? '' : 's') + (j.failed ? ', ' + j.failed + " couldn't be read" : '') + '.';
+  } catch (err) { $('podmsg').textContent = err.message; }
+  listen();
+};
+$('radform').onsubmit = async (e) => {
+  e.preventDefault();
+  const url = $('radurl').value.trim();
+  if (!url) return;
+  try { await call('POST', 'station', JSON.stringify({ name: $('radname').value.trim(), url })); $('radmsg').textContent = 'Added.'; $('radurl').value = ''; $('radname').value = ''; }
+  catch (err) { $('radmsg').textContent = err.message; }
+  listen();
+};
+$('lbform').onsubmit = async (e) => {
+  e.preventDefault();
+  busy($('lbform'), true);
+  try { await call('POST', 'lb', $('lbtoken').value.trim()); $('lbtoken').value = ''; $('scrmsg').textContent = ''; }
+  catch (err) { $('scrmsg').textContent = err.message; }
+  busy($('lbform'), false); listen();
+};
+$('lboff').onclick = async () => { await call('POST', 'lb/off'); listen(); };
+$('lfmoff').onclick = async () => { await call('POST', 'lastfm/off'); listen(); };
+$('lfmgo').onclick = async () => {
+  const w = window.open('about:blank');   // opened now, while the tap still counts, so pop-up blockers allow it
+  try {
+    const j = await call('POST', 'lastfm/start', JSON.stringify({ key: $('lfmapikey').value.trim(), secret: $('lfmsecret').value.trim() }));
+    if (w) w.location = j.url; else location.href = j.url;
+    $('lfmstart').classList.add('hidden'); $('lfmkey').classList.add('hidden'); $('lfmwait').classList.remove('hidden');
+    $('scrmsg').textContent = '';
+  } catch (err) { if (w) w.close(); $('scrmsg').textContent = err.message; }
+};
+$('lfmdone').onclick = async () => {
+  try { await call('POST', 'lastfm/finish'); $('lfmwait').classList.add('hidden'); $('scrmsg').textContent = ''; }
+  catch (err) { $('scrmsg').textContent = err.message; }
+  listen();
+};
+const _refresh = refresh;
+refresh = async function () { await _refresh(); listen(); };
+start();
+</script>
+</body>
+</html>

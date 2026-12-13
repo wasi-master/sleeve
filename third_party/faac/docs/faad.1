@@ -1,0 +1,296 @@
+.TH FAAD 1 "2026-10-02" "3.0.1" "Freeware Advanced Audio Decoder"
+
+.SH NAME
+faad \- open source MPEG-4 and MPEG-2 AAC decoder
+
+.SH SYNOPSIS
+.B faad
+.RI [ options ]
+.RI [\-o\  outfile ]
+.I infile
+.PP
+.RI < infile >
+is an ADTS
+.B .aac
+stream or an MP4
+.B .m4a
+file.
+
+.SH DESCRIPTION
+.B FAAD
+is an open source MPEG-4 and MPEG-2 AAC decoder, it is licensed under the LGPL license.
+It decodes AAC-LC and HE-AAC v1 (SBR) streams, and HE-AAC v2 (PS) when built with
+parametric stereo support, to PCM.
+It reads ADTS or MP4/M4A/M4B and writes WAV or raw PCM.
+.PP
+By default the output is a WAV file named after the input, with the extension
+replaced by
+.BR .wav .
+Input from stdin ("\-") is written to stdout instead.
+Decoding progress updates and summary messages are printed to stderr unless
+.B -v0
+or
+.B -q
+is given; when piping PCM to stdout ("\-w" or "\-o \-"), progress updates are automatically suppressed.
+
+.SH I/O AND FORMAT OPTIONS
+ADTS and MP4 input support files larger than 4 GiB.
+ADTS input is decoded incrementally; MP4 input from a pipe is spooled to a
+temporary file before decoding.
+.TP
+.BR -o ,\  --output\ <\fIfile\fP>
+Set output filename.
+An existing file is not overwritten unless
+.B --overwrite
+is given.
+.TP
+.BR -w ,\  --stdout
+Write the output to stdout.
+A WAV header written to stdout declares an unknown length, so readers
+consume it until end of file.
+.TP
+.BR -f ,\  --format\ <\fItype\fP>
+Output container format: wav (default) or raw (headerless PCM, little-endian;
+faac reads it with -P -X, or pipe -w WAV output instead).
+Any other value is an error.
+Seekable WAV output automatically uses RF64 when its RIFF size exceeds
+the 32-bit limit.
+.TP
+.BR -b ,\  --bits\ <\fIdepth\fP>
+Sample depth: 16 (default), 24, 32 (24-bit integer in 32-bit samples) or
+32f (32-bit float). (Aliases:
+.BR --bit-depth ,
+.BR --sample-depth ).
+Any other value is an error.
+More than two channels are written as WAVE_FORMAT_EXTENSIBLE with a channel mask;
+see
+.BR "CHANNEL ORDER" .
+.TP
+.BR -a ,\  --adts\ <\fIfile\fP>
+Extract the raw ADTS stream from an MP4 file without decoding. (Alias:
+.BR --extract-adts ).
+Requires MP4 input.
+
+.SH PROCESSING OPTIONS
+.TP
+.BR -d ,\  --downmix\ [\fImode\fP]
+Downmix audio to mono (mono or 1, the default), stereo (stereo or 2), 3.0 (3.0 or 3),
+4.0 (4.0, 4, or quad), 5.0 (5.0 or 5), or 5.1 (5.1 or 6).
+The mode may follow as a separate argument, as in
+.BR "-d stereo" ,
+or be attached, as in
+.B -dstereo
+or
+.BR --downmix=5.1 .
+Any other value is taken as the input file name.
+Has no effect when the input channel count is already less than or equal to the target downmix mode.
+.TP
+.BR -j ,\  --jump\ <\fIseconds\fP>
+Start decoding from the specified timestamp, in seconds. (Aliases:
+.BR --seek ,
+.BR --start-time ).
+Only applies to MP4 input.
+A timestamp past the end gives an empty output.
+.TP
+.BR -g ,\  --no-gapless
+Disable the gapless trim of encoder delay and trailing padding that is
+otherwise applied to MP4 input.
+The output then keeps the extra priming and padding samples.
+
+.TP
+.BR --drc-cut\ <\fIpercent\fP> ,\  --drc-boost\ <\fIpercent\fP>
+Dynamic range control strength, 0 through 100 percent; the default 0 is off.
+.B --drc-cut
+attenuates loud passages and
+.B --drc-boost
+raises quiet ones, using the gain control the stream carries, such as one written by
+.BR "faac --drc" .
+100 applies the full encoded gain.
+Streams without DRC data are unaffected.
+Boosted integer output is soft-limited near full scale; float output is not.
+.TP
+.BR --drc-target-level\ <\fIdB\fP>
+Normalize loudness to a level in dBFS, \-31.75 through \-10; 0 is off (the default).
+The decoder moves the stream's program reference level (what
+.B faac --drc-ref-level
+writes) to this level, so \-16 plays a stream with a reference of \-23 about 7 dB louder.
+Streams without a program reference level are unaffected.
+All DRC options need a decoder built with
+.B decoder-drc=true
+(the default).
+
+.SH INFORMATION AND GENERAL OPTIONS
+.TP
+.BR -i ,\  --info
+Display bitstream and container metadata, then exit.
+Works on ADTS and MP4 input.
+.TP
+.BR --json
+Decode the audio frames and output stream and container information in JSON
+format.
+.TP
+.BR --track\ <\fIid\fP>
+MP4 input: decode the AAC track with this track ID.
+The default is the first AAC track.
+.B -i
+lists the tracks of the file.
+.TP
+.BI -v\  verbose
+Verbosity level;
+.B -v
+accepts values from 0 through 2;
+.B -v0
+is quiet mode and suppresses decoding progress;
+.B -v1
+(default) shows decoding progress;
+.B -v2
+shows decoding progress and a detailed summary block.
+.TP
+.BR -q ,\  --quiet
+Same as
+.BR -v0 .
+.TP
+.BR --overwrite
+Overwrite an existing output file.
+.TP
+.BR --strict
+Strict mode, report the file offset, frame number and error of a decoding
+failure and exit with status 1.
+Concealed core audio and recovered audio with damaged SBR also count as failures.
+Without it, usable concealed or recovered audio is kept, bad packets are skipped
+where framing permits, and decoding continues.
+.TP
+.BR --license
+Display copyright and license information.
+.TP
+.BR -h ,\  --help
+Display a short help text.
+.BR --help-io ,
+.B --help-processing
+and
+.B --help-info
+show the options of one group.
+
+.SH CHANNEL ORDER
+Surround output is in WAVE order, the same order
+.BR faac (1)
+reads, so decoded audio can be passed straight back to the encoder or to a player that
+reads the WAVE channel mask.
+.PP
+.TS
+box;
+lb lb lb
+l l l.
+Layout	Output order	Channel mask
+_
+mono	C	\(em
+stereo	L R	\(em
+3.0	L R C	0x7
+4.0	L R C BC	0x107
+5.0	L R C BL BR	0x37
+5.1	L R C LFE BL BR	0x3F
+5.0 side (PCE)	L R C SL SR	0x607
+5.1 side (PCE)	L R C LFE SL SR	0x60F
+6.1 (config 11)	L R C LFE BL BR BC	0x13F
+7.0 (PCE)	L R C BL BR SL SR	0x637
+7.1 wide (config 7)	L R C LFE BL BR FLC FRC	0xFF
+7.1 (config 12/PCE)	L R C LFE BL BR SL SR	0x63F
+unplaceable PCE	element order	0
+.TE
+.PP
+An inferred layout is fixed once PCM has been emitted; a PCE that arrives later
+does not change the output order or channel mask.
+.PP
+Mono and stereo are written as plain WAV without a mask.
+Any layout not listed above keeps the stream's element order and is written with a
+channel mask of 0.
+Raw output
+.RB ( "-f raw" )
+has no header, so the order has to be known by whatever reads it.
+.PP
+.BR aplay (1)
+ignores the channel mask and ALSA's own 5.1 and 7.1 devices use a different order (front,
+rear, center, LFE), so surround audio piped to it plays from the wrong speakers.
+Use a player that reads the mask, such as ffplay or mpv, or give
+.B aplay
+a channel map with
+.BR -m .
+.SH EXAMPLES
+Decode to
+.BR song.wav :
+.IP
+.B faad song.m4a
+.PP
+Decode to 24-bit WAV:
+.IP
+.B faad -b 24 -o out.wav song.m4a
+.PP
+Play a stereo file with ALSA:
+.IP
+.B faad -w song.m4a | aplay
+.PP
+Stream raw 16-bit PCM to another program:
+.IP
+.B faad -f raw -o - song.m4a
+.PP
+Downmix surround to stereo:
+.IP
+.B faad -d stereo -o out.wav surround.m4a
+.PP
+Downmix 7.1 to 5.1:
+.IP
+.B faad -d 5.1 -o out.wav surround.m4a
+.PP
+Re-encode with
+.BR faac (1),
+keeping every channel in place:
+.IP
+.B faad -w song.m4a | faac -b 128 -o out.m4a -
+.PP
+Print stream information as JSON:
+.IP
+.B faad --json song.m4a
+.PP
+Apply half the stream's dynamic range control and normalize to \-16 dBFS:
+.IP
+.B faad --drc-cut 50 --drc-boost 50 --drc-target-level -16 song.m4a
+.PP
+Check a file for damage:
+.IP
+.B faad --strict --overwrite -o /dev/null song.m4a
+
+.SH EXIT STATUS
+.B 0
+on success and
+.B 1
+on a usage or option error, an unreadable input, an unwritable or already existing output, or, with
+.BR --strict ,
+a decoding error.
+
+.SH SEE ALSO
+.BR faac (1),
+.BR faam (1),
+.BR faar (1)
+.PP
+.BR faac (1)
+is the AAC encoder.
+It is built and installed unless the
+.B encoder
+build option is disabled.
+.PP
+.BR faam (1)
+is the MP4 muxer and tag tool.
+It is built and installed unless the
+.B muxer
+build option is disabled.
+.SH AUTHORS
+.B FAAD
+is derived from the work of M. Bakker.
+.PP
+.nh 2
+Developed and maintained by Nils Schimmelmann.
+.PP
+This manpage follows the style of the
+.BR faac (1)
+manpage.
+.nh 1

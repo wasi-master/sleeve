@@ -1,0 +1,679 @@
+name: Continuous Integration
+
+on:
+  push:
+    branches: [ "master" ]
+    tags: [ "faac-*" ]
+    paths-ignore: ['**.md']
+  pull_request:
+    branches: [ "**" ]
+    paths-ignore: ['**.md']
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: ${{ matrix.config.name }}
+    runs-on: ${{ matrix.config.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.config.shell }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - {
+              name: Linux GCC,
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+            }
+          - {
+              name: Linux GCC (FAAR float),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dresampler-float=true,
+            }
+          - {
+              name: Linux GCC (max 1 channel),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dmax-channels=1,
+            }
+          - {
+              name: Linux GCC (max 2 channels),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dmax-channels=2,
+            }
+          - {
+              name: Linux GCC (encoder PS and stats),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dencoder-ps=true -Dstats=true,
+            }
+          - {
+              name: Linux GCC (encoder DRC disabled),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dencoder-drc=false,
+            }
+          - {
+              name: Linux GCC (LC-only encoder),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dencoder-sbr=false,
+            }
+          - {
+              name: Linux GCC (SBR decimation 4),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dsbr-decimation=4,
+            }
+          - {
+              name: Linux GCC (muxer without chapters),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dmuxer-chapters=false,
+            }
+          - {
+              name: Linux GCC (muxer without video or fragmented),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dmuxer-video=false -Dmuxer-fragmented=false,
+            }
+          - {
+              name: Linux GCC (no encoder),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Dencoder=false,
+            }
+          - {
+              name: Linux GCC (DAB disabled),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Ddecoder-dab=false,
+            }
+          - {
+              name: Linux GCC (DRC disabled),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              options: -Ddecoder-drc=false,
+            }
+          - {
+              name: Linux GCC (32-bit),
+              os: ubuntu-latest,
+              compiler: gcc,
+              shell: bash,
+              packages: gcc-multilib,
+              options: -Dc_args=-m32 -Dc_link_args=-m32,
+            }
+          - {
+              name: macOS Clang,
+              os: macos-latest,
+              compiler: clang,
+              shell: bash,
+            }
+          - {
+              name: MSYS2 UCRT64,
+              os: windows-latest,
+              compiler: gcc,
+              shell: 'msys2 {0}',
+              msystem: ucrt64,
+              msys-env: mingw-w64-ucrt-x86_64,
+              options: -Dfrontend-static=true,
+            }
+          - {
+              name: Windows MSVC,
+              os: windows-latest,
+              compiler: cl,
+              shell: pwsh,
+              options: -Dfrontend-static=true,
+            }
+
+    steps:
+      - name: Install dependencies (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ${{ matrix.config.packages }}
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          brew update || true
+          brew install \
+            meson
+
+      - name: Install dependencies (MSYS2)
+        if: matrix.config.shell == 'msys2 {0}'
+        uses: msys2/setup-msys2@v2.34.0
+        with:
+          msystem: ${{ matrix.config.msystem }}
+          update: false
+          install: >-
+            ${{ matrix.config.msys-env }}-meson
+            ${{ matrix.config.msys-env }}-gcc
+            ${{ matrix.config.msys-env }}-cmake
+
+      - name: Install dependencies (MSVC)
+        if: matrix.config.compiler == 'cl'
+        run: |
+          pip install meson ninja
+
+      - name: Set up MSVC
+        if: matrix.config.compiler == 'cl'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # The tools report `git describe`, which needs history and tags.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # checkout can leave the pushed tag lightweight, which describe skips.
+      - name: Restore annotated tag
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: git fetch --force --tags origin
+
+      - name: Build (MSYS2)
+        if: matrix.config.shell == 'msys2 {0}'
+        env:
+          CC: ${{ matrix.config.compiler }}
+          VERSION_SUFFIX: ${{ github.ref_type == 'tag' && format('({0})', github.ref_name) || '(faac-' }}
+        run: |
+          # Appended so MSYS2 tools win. The git that checked out the tree
+          # avoids a false -dirty from different line-ending settings.
+          export PATH="$PATH:/c/Program Files/Git/cmd"
+          mkdir -p build temp
+          cd build
+          meson setup .. -Dprefix=$(realpath ../temp) ${{ matrix.config.options }}
+          meson install
+
+          # A failed `git describe` silently drops the suffix, so check it.
+          banner=$(../temp/bin/faac.exe -h 2>&1 | tr -d '\r')
+          banner=${banner%%$'\n'*}
+          if [[ $banner != *"$VERSION_SUFFIX"* || $banner == *-dirty* ]]; then
+            echo "Unexpected version banner: $banner" >&2
+            exit 1
+          fi
+
+          for exe in ../temp/bin/faac.exe ../temp/bin/faacgui.exe ../temp/bin/faad.exe ../temp/bin/faam.exe ../temp/bin/faar.exe; do
+            test -f "$exe"
+            if objdump -p "$exe" | grep -iE 'DLL Name:.*fa(ac|ad|am|ar).*\.dll'; then
+              echo "Unexpected FAAC/FAAD/FAAM/FAAR DLL dependency in $exe" >&2
+              exit 1
+            fi
+            # A static link must not re-export the libraries' API from the program.
+            if objdump -p "$exe" | grep -E 'fa(ac|ad|am|ar)_[a-z]'; then
+              echo "Unexpected FAAC/FAAD/FAAM/FAAR export in $exe" >&2
+              exit 1
+            fi
+          done
+          meson test --print-errorlogs
+          # Keep all shared libraries in lib/ for applications that link to them.
+          for dll in faac faad faam faar; do
+            compgen -G "../temp/lib/*${dll}*.dll" > /dev/null
+          done
+
+      - name: Build (General)
+        if: matrix.config.shell != 'msys2 {0}' && matrix.config.compiler != 'cl'
+        env:
+          CC: ${{ matrix.config.compiler }}
+        run: |
+          meson setup build -Dprefix="${{ github.workspace }}/temp" ${{ matrix.config.options }}
+          meson install -C build
+
+      - name: Test (General)
+        if: matrix.config.shell != 'msys2 {0}' && matrix.config.compiler != 'cl'
+        run: meson test -C build --print-errorlogs
+
+      # The consumer uses the installed package, so it needs the prefix from the
+      # install step and cannot be a meson test. The 32-bit job would need -m32
+      # passed through to CMake as well.
+      - name: Test CMake package (General)
+        if: matrix.config.shell != 'msys2 {0}' && matrix.config.compiler != 'cl' && matrix.config.name != 'Linux GCC (32-bit)'
+        run: |
+          cmake -S tests/cmake-consumer -B build-cmake-consumer -DCMAKE_PREFIX_PATH="${{ github.workspace }}/temp"
+          cmake --build build-cmake-consumer
+          build-cmake-consumer/consumer
+          if [ "${{ matrix.config.name }}" = "Linux GCC" ]; then
+            # Both kinds are installed here, so this exercises the static switch.
+            cmake -S tests/cmake-consumer -B build-cmake-consumer-static -DFAAC_USE_STATIC_LIBS=ON -DCMAKE_PREFIX_PATH="${{ github.workspace }}/temp"
+            cmake --build build-cmake-consumer-static
+            build-cmake-consumer-static/consumer
+          fi
+
+      - name: Test CMake package (static-only)
+        if: matrix.config.name == 'Linux GCC'
+        run: |
+          meson setup build-static -Dprefix="${{ github.workspace }}/temp-static" -Ddefault_library=static -Dfrontend=false
+          meson install -C build-static
+          cmake -S tests/cmake-consumer -B build-cmake-static -DCMAKE_PREFIX_PATH="${{ github.workspace }}/temp-static"
+          cmake --build build-cmake-static
+          build-cmake-static/consumer
+
+      - name: Smoke-test LC-only encoder
+        if: matrix.config.name == 'Linux GCC (LC-only encoder)'
+        run: |
+          python3 - <<'PYTHON'
+          import wave
+          with wave.open("lc-smoke.wav", "wb") as w:
+              w.setparams((2, 2, 48000, 0, "NONE", "NONE"))
+              w.writeframes(bytes(8192))
+          PYTHON
+          build/frontend/faac --object-type lc -o lc-smoke.aac lc-smoke.wav
+          if build/frontend/faac --object-type he-aac-v1 -o he-smoke.aac lc-smoke.wav 2>he-smoke.err; then
+            exit 1
+          fi
+          grep -F -- "-Dencoder-sbr=true" he-smoke.err
+
+      - name: Build (MSVC)
+        if: matrix.config.compiler == 'cl'
+        env:
+          VERSION_SUFFIX: ${{ github.ref_type == 'tag' && format('({0})', github.ref_name) || '(faac-' }}
+        run: |
+          meson setup build -Dprefix="${{ github.workspace }}/temp" ${{ matrix.config.options }}
+          meson install -C build
+
+          $banner = [string]@(temp/bin/faac.exe -h)[0]
+          if (-not $banner.Contains($env:VERSION_SUFFIX) -or $banner.Contains('-dirty')) {
+            throw "Unexpected version banner: $banner"
+          }
+
+          foreach ($exe in @('faac.exe', 'faacgui.exe', 'faad.exe', 'faam.exe', 'faar.exe')) {
+            $imports = dumpbin /DEPENDENTS "temp/bin/$exe"
+            if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $exe imports" }
+            if ($imports -match 'fa(ac|ad|am|ar).*\.dll') { throw "$exe imports a FAAC/FAAD/FAAM/FAAR DLL" }
+            $exports = dumpbin /EXPORTS "temp/bin/$exe"
+            if ($LASTEXITCODE -ne 0) { throw "Cannot inspect $exe exports" }
+            if ($exports -match 'fa(ac|ad|am|ar)_[a-z]') { throw "$exe exports a FAAC/FAAD/FAAM/FAAR function" }
+          }
+          meson test -C build --print-errorlogs
+          if ($LASTEXITCODE -ne 0) { throw 'Meson tests failed' }
+          foreach ($lib in @('faac', 'faad', 'faam', 'faar')) {
+            if (-not (Get-ChildItem "temp/lib/*$lib*.dll")) { throw "$lib DLL is missing from the package" }
+          }
+
+      - name: Test CMake package (MSYS2)
+        if: matrix.config.shell == 'msys2 {0}'
+        run: |
+          # The shared libraries are installed to lib/ and the consumer loads them from PATH.
+          export PATH="$(realpath temp)/lib:$PATH"
+          cmake -G Ninja -S tests/cmake-consumer -B build-cmake-consumer -DCMAKE_PREFIX_PATH="$(realpath temp)"
+          cmake --build build-cmake-consumer
+          build-cmake-consumer/consumer
+
+      - name: Test CMake package (MSVC)
+        if: matrix.config.compiler == 'cl'
+        run: |
+          # The shared libraries are installed to lib/ and the consumer loads them from PATH.
+          $env:PATH = "${{ github.workspace }}/temp/lib;$env:PATH"
+          cmake -G Ninja -S tests/cmake-consumer -B build-cmake-consumer -DCMAKE_PREFIX_PATH="${{ github.workspace }}/temp"
+          if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+          cmake --build build-cmake-consumer
+          if ($LASTEXITCODE -ne 0) { throw 'CMake consumer build failed' }
+          build-cmake-consumer/consumer.exe
+          if ($LASTEXITCODE -ne 0) { throw 'CMake consumer failed' }
+
+          cmake -G Ninja -S tests/cmake-consumer -B build-cmake-consumer-static -DFAAC_USE_STATIC_LIBS=ON -DCMAKE_PREFIX_PATH="${{ github.workspace }}/temp"
+          if ($LASTEXITCODE -ne 0) { throw 'Static-switch CMake configure failed' }
+          cmake --build build-cmake-consumer-static
+          if ($LASTEXITCODE -ne 0) { throw 'Static-switch CMake consumer build failed' }
+          build-cmake-consumer-static/consumer.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Static-switch CMake consumer failed' }
+
+          meson setup build-static "-Dprefix=${{ github.workspace }}/temp-static" -Ddefault_library=static -Dfrontend=false
+          if ($LASTEXITCODE -ne 0) { throw 'Static meson setup failed' }
+          meson install -C build-static
+          if ($LASTEXITCODE -ne 0) { throw 'Static meson install failed' }
+          cmake -G Ninja -S tests/cmake-consumer -B build-cmake-static -DCMAKE_PREFIX_PATH="${{ github.workspace }}/temp-static"
+          if ($LASTEXITCODE -ne 0) { throw 'Static CMake configure failed' }
+          cmake --build build-cmake-static
+          if ($LASTEXITCODE -ne 0) { throw 'Static CMake consumer build failed' }
+          build-cmake-static/consumer.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Static CMake consumer failed' }
+
+      - name: Upload artifacts (Windows)
+        uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
+        with:
+          name: faac-${{ github.sha }}-${{ matrix.config.name }}
+          path: temp/*
+
+  uclibc:
+    name: Linux GCC (uClibc-ng)
+    runs-on: ubuntu-latest
+    env:
+      # One pin drives the download URL and the cache key.
+      UCLIBC_TOOLCHAIN: x86-64-core-i7--uclibc--stable-2026.08-1
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build xz-utils
+
+      - name: Restore toolchain
+        id: toolchain
+        uses: actions/cache@v6
+        with:
+          path: toolchain
+          key: ${{ env.UCLIBC_TOOLCHAIN }}
+
+      - name: Download toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64-core-i7/tarballs/$UCLIBC_TOOLCHAIN.tar.xz" -o toolchain.tar.xz
+          mkdir toolchain
+          tar -xf toolchain.tar.xz -C toolchain --strip-components=1
+
+      # gcc-ar, not ar, so static archives keep their LTO symbol index.
+      - name: Build and test
+        run: |
+          echo "$PWD/toolchain/bin" >> "$GITHUB_PATH"
+          export PATH="$PWD/toolchain/bin:$PATH"
+          cat > uclibc.ini <<'EOF'
+          [binaries]
+          c = 'x86_64-linux-gcc'
+          ar = 'x86_64-linux-gcc-ar'
+          strip = 'x86_64-linux-strip'
+          [built-in options]
+          c_link_args = ['-static']
+          [host_machine]
+          system = 'linux'
+          cpu_family = 'x86_64'
+          cpu = 'x86_64'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = false
+          EOF
+          meson setup build --cross-file uclibc.ini -Ddefault_library=static
+          meson compile -C build
+          meson test -C build --print-errorlogs
+
+      # Without -fno-math-errno the scalar quantizer calls libm's software
+      # sqrtf here, several times slower on targets without an SSE2 path.
+      - name: Check sqrtf is inlined
+        run: |
+          export PATH="$PWD/toolchain/bin:$PATH"
+          ! x86_64-linux-nm build/frontend/faac | grep -E ' sqrtf(@.*)?$'
+
+  fuzz-build:
+    name: Fuzz harness build
+    runs-on: ubuntu-latest
+    env:
+      CCACHE_DISABLE: 1
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build clang
+
+      - name: Build fuzz harnesses
+        run: |
+          CC=clang meson setup build -Dencoder-ps=true -Db_sanitize=address,undefined \
+              -Db_lundef=false -Db_lto=false --buildtype=plain '-Dc_args=-fsanitize=fuzzer-no-link -g -O1' \
+              -Dfuzzing-engine=-fsanitize=fuzzer
+
+      - name: Test
+        run: meson test -C build --suite fuzz --print-errorlogs
+
+      # Cache keys are immutable, so each run saves under a fresh key and
+      # restores the newest. PR caches are not visible to master, so the
+      # push-to-master run is what accumulates the corpus.
+      - name: Restore fuzz corpus
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/fuzz/corpus_*
+            build-audio/fuzz/corpus_*
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
+      - name: Fuzz
+        run: tests/fuzz/run.sh build ${{ github.ref == 'refs/heads/master' && 60 || 10 }}
+
+      - name: Audio-only muxer build
+        # Disabling video and fragmented support compiles different code
+        # (NOT_BUILT stubs, no moof handling, no chapters) that the full build never reaches.
+        run: |
+          CC=clang meson setup build-audio -Dmuxer-video=false -Dmuxer-fragmented=false -Dmuxer-chapters=false \
+              -Db_sanitize=address,undefined -Db_lundef=false -Db_lto=false --buildtype=plain \
+              '-Dc_args=-fsanitize=fuzzer-no-link -g -O1' -Dfuzzing-engine=-fsanitize=fuzzer
+          meson test -C build-audio --suite fuzz --print-errorlogs
+          tests/fuzz/run.sh build-audio ${{ github.ref == 'refs/heads/master' && 60 || 10 }} $(cd build-audio/tests/fuzz && ls -d fuzz_faam_* | grep -Ev '\.|annexb')
+
+      - name: Upload fuzz failures
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failures
+          path: |
+            build*/fuzz/crash-*
+            build*/fuzz/leak-*
+          if-no-files-found: ignore
+
+  sanitize:
+    name: Sanitizers (ASan + UBSan)
+    runs-on: ubuntu-latest
+    env:
+      CCACHE_DISABLE: 1
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build
+
+      - name: Configure sanitizer build
+        run: meson setup build -Db_sanitize=address,undefined -Db_lto=false -Db_lundef=false
+
+      - name: Test
+        run: meson test -C build --print-errorlogs --timeout-multiplier 4
+
+  coverage:
+    name: C unit test coverage
+    runs-on: ubuntu-latest
+    env:
+      CCACHE_DISABLE: 1
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcovr meson ninja-build
+
+      - name: Configure coverage build
+        run: meson setup build-coverage -Db_coverage=true -Db_lto=false
+
+      - name: Build
+        run: meson compile -C build-coverage
+
+      - name: Test
+        run: meson test -C build-coverage --print-errorlogs
+
+      - name: Generate coverage report
+        # build-coverage/tests holds only link and layout checks, which gcov cannot map back to their sources.
+        run: |
+          gcovr --gcov-ignore-parse-errors=negative_hits.warn --exclude-directories build-coverage/tests --root . --txt -o build-coverage/meson-logs/coverage.txt build-coverage
+          gcovr --gcov-ignore-parse-errors=negative_hits.warn --exclude-directories build-coverage/tests --root . --xml-pretty -o build-coverage/meson-logs/coverage.xml build-coverage
+          gcovr --gcov-ignore-parse-errors=negative_hits.warn --exclude-directories build-coverage/tests --root . --json-summary-pretty -o build-coverage/meson-logs/coverage-summary.json build-coverage
+
+      - name: Add coverage summary to Actions run
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path("build-coverage/meson-logs/coverage-summary.json").read_text())
+          rows = []
+          for label, key in (("Lines", "line"), ("Branches", "branch"), ("Functions", "function")):
+              rows.append(
+                  f"| {label} | {report[f'{key}_covered']} | {report[f'{key}_total']} | {report[f'{key}_percent']:.1f}% |"
+              )
+
+          summary = "\n".join([
+              "## C unit test coverage",
+              "",
+              "| Metric | Covered | Total | Coverage |",
+              "| --- | ---: | ---: | ---: |",
+              *rows,
+              "",
+              "Full text, XML, and JSON reports are available in the `c-unit-test-coverage` artifact.",
+              "",
+          ])
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary)
+          PY
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-unit-test-coverage
+          path: |
+            build-coverage/meson-logs/coverage.txt
+            build-coverage/meson-logs/coverage.xml
+            build-coverage/meson-logs/coverage-summary.json
+
+  cppcheck:
+    name: Cppcheck
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck meson ninja-build
+
+      - uses: actions/checkout@v7
+
+      - name: Run cppcheck
+        shell: bash
+        run: |
+          cppcheck --version
+          cppcheck --error-exitcode=1 --inline-suppr -j4 -q --check-level=exhaustive -Iinclude/ libfaac/ frontend/
+
+      - name: Configure tests
+        run: meson setup build
+
+      - name: Build
+        run: meson compile -C build
+
+      - name: Test
+        run: meson test -C build --print-errorlogs
+
+  big-endian:
+    name: Linux GCC (${{ matrix.name }})
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # s390x: 64-bit big-endian. m68k: big-endian with 2-byte int alignment,
+          # which test_abi_layout alone would catch. hppa: big-endian with a
+          # stack that grows up. Only s390x compares output with the native
+          # encoder; m68k's extended-precision FPU legitimately rounds differently.
+          - {name: 's390x (big-endian)', arch: s390x, gnu: s390x, family: s390x, qemu: qemu-s390x, endian: big, compare: true}
+          - {name: 'm68k (big-endian, 2-byte int)', arch: m68k, gnu: m68k, family: m68k, qemu: qemu-m68k, endian: big, compare: false}
+          - {name: 'hppa (big-endian)', arch: hppa, gnu: hppa, family: parisc, qemu: qemu-hppa, endian: big, compare: false}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson gcc-${{ matrix.gnu }}-linux-gnu libc6-dev-${{ matrix.gnu }}-cross qemu-user
+
+      - name: Generate test input
+        if: matrix.compare
+        run: |
+          python3 - <<'PY'
+          import math, struct, wave
+          rate, secs = 44100, 3
+          seed = 12345
+          w = wave.open('input.wav', 'wb')
+          w.setnchannels(2); w.setsampwidth(2); w.setframerate(rate)
+          out = bytearray()
+          for i in range(rate * secs):
+              seed = (seed * 1103515245 + 12345) & 0x7fffffff
+              noise = ((seed >> 16) & 0x3ff) - 512
+              t = i / rate
+              l = int(9000 * math.sin(2 * math.pi * 440 * t) + 3000 * math.sin(2 * math.pi * 3520 * t) + noise)
+              r = int(8000 * math.sin(2 * math.pi * 660 * t) + noise)
+              out += struct.pack('<hh', l, r)
+          w.writeframes(bytes(out)); w.close()
+          PY
+
+      - name: Build native reference
+        if: matrix.compare
+        run: |
+          meson setup build-native -Ddefault_library=static
+          meson compile -C build-native
+
+      - name: Test native reference
+        if: matrix.compare
+        run: meson test -C build-native --print-errorlogs
+
+      - name: Build ${{ matrix.arch }}
+        run: |
+          cat > cross.txt <<'EOF'
+          [binaries]
+          c = '${{ matrix.gnu }}-linux-gnu-gcc'
+          ar = '${{ matrix.gnu }}-linux-gnu-ar'
+          strip = '${{ matrix.gnu }}-linux-gnu-strip'
+          exe_wrapper = ['${{ matrix.qemu }}']
+
+          [host_machine]
+          system = 'linux'
+          cpu_family = '${{ matrix.family }}'
+          cpu = '${{ matrix.family }}'
+          endian = '${{ matrix.endian }}'
+
+          [properties]
+          needs_exe_wrapper = true
+          EOF
+          meson setup build-cross --cross-file cross.txt -Ddefault_library=static -Dc_link_args=-static
+          meson compile -C build-cross
+
+      - name: Test ${{ matrix.arch }}
+        # Emulated builds get a longer per-test limit from the build itself.
+        run: meson test -C build-cross --print-errorlogs
+
+      - name: Encode natively and under qemu, compare
+        if: matrix.compare
+        run: |
+          for fmt in aac m4a; do
+            build-native/frontend/faac -o native.$fmt input.wav
+            ${{ matrix.qemu }} build-cross/frontend/faac -o cross.$fmt input.wav
+            ls -l native.$fmt cross.$fmt
+            cmp native.$fmt cross.$fmt
+          done

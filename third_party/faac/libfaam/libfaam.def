@@ -1,0 +1,32 @@
+EXPORTS
+;
+; libfaam public API (faam.h)
+;
+faam_get_library_info                    @1
+faam_demuxer_open                        @2
+faam_demuxer_close                       @3
+faam_demuxer_get_num_tracks              @4
+faam_demuxer_get_track_info              @5
+faam_demuxer_get_codec_data              @6
+faam_demuxer_get_major_brand             @7
+faam_demuxer_get_track_gapless           @8
+faam_demuxer_get_num_metadata            @9
+faam_demuxer_get_metadata_entry          @10
+faam_demuxer_get_num_chapters            @11
+faam_demuxer_get_chapter                 @12
+faam_demuxer_next_frame_loc              @13
+faam_demuxer_read_frame                  @14
+faam_muxer_config_init                   @15
+faam_muxer_open                          @16
+faam_muxer_get_track_id                  @17
+faam_muxer_update                        @18
+faam_muxer_write_frame                   @19
+faam_muxer_finalize                      @20
+faam_muxer_close                         @21
+faam_muxer_get_info                      @22
+faam_strerror                            @23
+faam_update_metadata_stream              @24
+faam_update_chapters_stream              @25
+faam_demuxer_config_init                 @26
+faam_io_init                             @27
+faam_track_config_init                   @28

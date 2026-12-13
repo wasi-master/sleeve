@@ -1,0 +1,173 @@
+'\" t
+.TH FAAR 1 "2026-10-22" "3.0.1" "Freeware Advanced Audio Resampler"
+
+.SH NAME
+faar \- open source sample rate converter for WAV and raw PCM audio
+
+.SH SYNOPSIS
+.B faar
+[\fIoptions\fR] \fIinput\fR [\fIoutput\fR]
+.br
+.B faar
+[\fIoptions\fR] \fB\-o\fR \fIdir\fR \fIinput\fR...
+
+.SH DESCRIPTION
+.B faar
+resamples WAV or raw PCM audio. WAV input is detected from its header, and a WAV file in an unsupported format is rejected rather than read as raw PCM; raw PCM input uses the rate, channel count, and format options below. A named output file is WAV when the input is WAV or the output name ends in .wav (case-insensitive). Output to stdout is raw PCM. Status and progress are written to stderr, so stdout can carry audio data. Existing output files are not replaced unless \fB--overwrite\fR is given; input and output paths that refer to the same file are always rejected.
+.PP
+Use
+.B -h
+for a short option summary or
+.B -H
+for detailed descriptions. The long form
+.B --help
+is an alias for
+.BR -h .
+
+.SH INPUT AND OUTPUT OPTIONS
+.TP
+.BR \-R ", " \-\-in-rate " " \fIHz\fR
+Set the raw PCM input rate [default: 44100 Hz]. WAV input uses its header rate.
+.TP
+.BR \-c ", " \-\-channels " " \fInum\fR
+Set audio channel count for raw PCM input [default: 2; range: 1 to 8, subject to the configured build limit]. WAV input uses its header channel count.
+.TP
+.BR \-f ", " \-\-format " " \fIfmt\fR
+Set sample format for raw PCM input and for output: \fBf32le\fR (default), \fBs16le\fR, or \fBs24le\fR. WAV input format comes from its header.
+.TP
+.BR \-I ", " \-\-ignorelength
+Ignore the WAV data length in the input header and read until end-of-file.
+.TP
+.BR \-\-raw
+Treat input as raw PCM instead of detecting WAV. This is required for raw PCM piped to stdin; specify its format, channel count, and input rate as needed.
+.TP
+.BR \-o ", " \-\-output " " \fIpath\fR
+Specify output file path (use \fB\-\fR for stdout). When the path is an existing directory, every positional argument is an input and each result is written there under the input's file name; inputs with the same sample rate and channel count share one filter design.
+.TP
+.BR \-\-overwrite
+Replace an existing output file. Input and output paths that refer to the same file are still rejected.
+
+.SH RESAMPLING OPTIONS
+.TP
+.BR \-r ", " \-\-rate " " \fIHz\fR
+Set target output sampling rate in Hz. Required. The accepted range is 7350 through 192000 Hz, or up to 384000 Hz with \fB--allow-extreme-rates\fR. A rate pair must also be supported by the library.
+.TP
+.BR \-\-quality " " \fIpreset\fR
+Set the filter quality preset: \fBfast\fR, \fBgood\fR (default) or \fBhigh\fR.
+See
+.B QUALITY PRESETS
+below for how they compare.
+Float builds (resampler-float) run High in compensated float arithmetic, which uses more CPU.
+.TP
+.BR \-d ", " \-\-dither " " \fItype\fR
+Set dithering mode for integer format output: \fBnone\fR (default), \fBtpdf\fR (triangular dither), or \fBshaped\fR (TPDF dither with high-pass noise shaping).
+.TP
+.B \-D[<factor>], \-\-decimate[=<factor>]
+Force a multi-stage filter for downsampling. The optional factor defaults to 2 and must be attached to the option, as in \fB-D4\fR or \fB--decimate=4\fR. Large downsampling ratios may select multiple stages automatically.
+.TP
+.BR \-\-allow-extreme-rates
+Allow output rates above 192000 Hz, up to 384000 Hz.
+
+.SH INFORMATION AND GENERAL OPTIONS
+.TP
+.BR \-v " " \fIlevel\fR
+Set status verbosity: 0 suppresses informational output, 1 (default) shows progress, and 2 shows progress with a completion summary. Errors are always written to stderr.
+.TP
+.BR \-q ", " \-\-quiet
+Suppress progress and informational output. Errors are still shown.
+.TP
+.BR \-h ", " \-\-help
+Display the short option summary and exit. Use \fB-H\fR for detailed help.
+.TP
+.B \-H
+Display detailed descriptions of all options and examples, then exit.
+.TP
+.BR \-\-license
+Display copyright and license information.
+
+.SH QUALITY PRESETS
+Choose
+.B good
+unless you have a reason not to.
+The figures are approximate, taken as the worst case over synthetic probes on seven
+conversions (96 to 44.1, 48 to 44.1, 44.1 to 48, 96 to 48, 192 to 44.1, 192 to 48 and
+48 to 24 kHz).
+They are not listening scores and vary with hardware, build and release.
+.PP
+.TS
+box;
+lb lb lb lb
+l r r r.
+	fast	good	high
+_
+Passband near Nyquist	about \-3.4 dB	flat	flat
+Min stopband rejection	about 106 dB	about 139 dB	about 154 dB
+Worst residual	about \-116 dB	about \-135 dB	about \-149 dB
+Min image rejection	about 116 dB	about 147 dB	about 162 dB
+Max filter delay	about 1 ms	about 3 ms	about 31 ms
+Setup memory	about 0.15 MiB	about 0.4 MiB	about 4 MiB
+CPU time vs good	about 0.85x	1x	about 1.5\(en2x
+.TE
+.PP
+For reference, 16-bit audio has a noise floor about 96 dB below full scale and 24-bit
+about 144 dB.
+.TP
+.B fast
+Least setup memory and delay, and a little less CPU than good.
+Its passband droops by about 3.4 dB near the Nyquist frequency.
+.TP
+.B good
+Flat passband and strong alias rejection for general use.
+.TP
+.B high
+About 15 dB more rejection than good, which matters mainly for 24-bit or float output.
+It costs roughly 1.5 to 2 times the CPU time, about ten times the setup memory and
+about 28 ms more filter lookahead.
+.PP
+.SH EXAMPLES
+Resample a 96 kHz WAV file to 48 kHz WAV:
+.IP
+.B faar -r 48000 input_96k.wav output_48k.wav
+.PP
+Resample with High Quality and TPDF dithering to 16-bit WAV in quiet mode:
+.IP
+.B faar -r 48000 --quality high -d tpdf -f s16le -v0 input.wav output.wav
+.PP
+Resample several files into a directory:
+.IP
+.B faar -r 48000 -o converted/ a.wav b.wav c.wav
+.PP
+Stream raw float PCM through a shell pipeline:
+.IP
+.B cat input.raw | faar --raw -r 48000 -c 2 -f f32le - - | aplay -f FLOAT_LE -r 48000 -c 2
+
+.SH EXIT STATUS
+.B 0
+on success; nonzero on invalid options, unreadable input, resampler setup failure, or output error.
+
+.SH SEE ALSO
+.BR faac (1),
+.BR faad (1),
+.BR faam (1)
+.PP
+.BR faac (1)
+is the AAC encoder.
+It is built and installed unless the
+.B encoder
+build option is disabled.
+.PP
+.BR faad (1)
+is the AAC decoder.
+It is built and installed unless the
+.B decoder
+build option is disabled.
+.PP
+.BR faam (1)
+is the MP4 muxer and tag tool.
+It is built and installed unless the
+.B muxer
+build option is disabled.
+
+.SH AUTHORS
+.B FAAR
+is developed and maintained by Nils Schimmelmann.

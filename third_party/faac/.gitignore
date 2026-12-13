@@ -1,0 +1,77 @@
+# OS Junk
+.DS_Store
+.LSOverride
+.Trashes
+Desktop.ini
+ehthumbs.db
+Thumbs.db
+
+# Editors and IDEs
+.idea/
+.vs/
+.vscode/
+*.swp
+*.swo
+*.user
+.#*
+
+# Build System, Generated Files, and Logs (Autotools)
+*.a
+*.deps
+*.la
+*.libs
+*.lo
+*.ncb
+*.o
+*.opt
+*.plg
+*.so
+*~
+/aclocal.m4
+/autom4te.cache
+/compile
+/config.guess
+/config.h
+/config.h.in
+/config.log
+/config.status
+/config.sub
+/configure
+/depcomp
+/install-sh
+/libtool
+/ltmain.sh
+/missing
+/stamp-h1
+Makefile*
+
+# Meson Build System
+/build/
+/builddir/
+/meson-logs/
+/meson-private/
+/subprojects/*
+!/subprojects/*.wrap
+
+# Build Outputs, Binaries, Debug Symbols
+*.core
+*.dSYM/
+core
+/frontend/faac
+/libfaac/win32_ver.h
+/project/msvc/bin/
+/project/msvc/intermediate/
+
+# Media and Data Test Files
+*.aac
+*.m4a
+*.mp4
+*.wav
+
+# Caches, Tool Configs, and Local Experiments
+.cache/
+__pycache__/
+*.py[cod]
+.mcp.json
+experiments/
+/libfaac/faac.pc
