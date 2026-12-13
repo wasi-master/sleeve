@@ -95,6 +95,24 @@ typedef struct {
 } TagInfo;
 int tags_read(const char *path, TagInfo *ti);                  /* 0 on success */
 int tags_art(const char *path, uint8_t **data, size_t *len);   /* embedded picture bytes */
+
+/* tags_write.c (included by tags.c): changing them */
+enum { TF_TITLE, TF_ARTIST, TF_ALBUM, TF_ALBUMARTIST, TF_GENRE, TF_YEAR, TF_TRACK, TF_DISC, TF_N };
+#define TF_CAP 512
+typedef struct { char v[TF_N][TF_CAP]; } TagFields;   /* as written: "3/12", "2019-05-01", several artists as "A; B" */
+typedef struct {
+    const char *v[TF_N];   /* NULL: leave it; "": remove it */
+    int art;               /* 0 leave it, 1 put this picture in, 2 remove it */
+    const uint8_t *pic;    /* JPEG or PNG */
+    size_t npic;
+} TagEdit;
+int tags_can_edit(const char *path);                           /* by its name; tags_write may still refuse the file */
+int tags_fields(const char *path, TagFields *tf);              /* 0 on success */
+/* Writes a changed copy beside Sleeve's data, checks it, and puts it in the
+ * file's place: the sound is copied as it is, and a failure leaves the old
+ * file. step (may be NULL) is told how far along it is, 0..1. */
+int tags_write(const char *path, const TagEdit *e, char *err, size_t cap, void (*step)(double));
+int tags_main(int argc, char **argv);                          /* sleeve tag */
 char *tags_lyrics(const char *path);                            /* embedded lyrics, malloc'd, or NULL */
 
 #endif

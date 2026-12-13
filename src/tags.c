@@ -169,6 +169,16 @@ static void genre_set(TagInfo *ti, const char *raw)
 
 /* ---------- ID3v2 ---------- */
 
+static size_t unsync(uint8_t *d, size_t n)   /* undoes it, in place */
+{
+    size_t o = 0;
+    for (size_t i = 0; i < n; i++) {
+        d[o++] = d[i];
+        if (d[i] == 0xFF && i + 1 < n && d[i + 1] == 0) i++;
+    }
+    return o;
+}
+
 /* Reads the whole tag into memory (undoing v2.3 unsynchronisation). */
 static int id3v2_load(FILE *f, Buf *tag, int *ver, long *end)
 {
@@ -181,12 +191,7 @@ static int id3v2_load(FILE *f, Buf *tag, int *ver, long *end)
     tag->d = xmalloc(size + 1);
     tag->n = fread(tag->d, 1, size, f);
     if ((h[5] & 0x80) && *ver < 4) {
-        size_t o = 0;
-        for (size_t i = 0; i < tag->n; i++) {
-            tag->d[o++] = tag->d[i];
-            if (tag->d[i] == 0xFF && i + 1 < tag->n && tag->d[i + 1] == 0) i++;
-        }
-        tag->n = o;
+        tag->n = unsync(tag->d, tag->n);
     }
     size_t start = 0;
     if (h[5] & 0x40) { /* extended header */
@@ -217,17 +222,46 @@ static void rg_kv(TagInfo *ti, const char *k, const char *v)
 
 typedef void (*FrameFn)(const char *id, const uint8_t *p, size_t n, void *ud);
 
-static void id3v2_frames(const Buf *tag, int ver, FrameFn fn, void *ud)
+static int frame_at(const Buf *tag, size_t i)   /* could a 2.4 frame, the padding or the end be here? */
+{
+    if (i == tag->n) return 1;
+    if (i + 10 > tag->n) return i < tag->n && !tag->d[i];
+    if (!tag->d[i]) return 1;
+    for (int k = 0; k < 4; k++) {
+        uint8_t c = tag->d[i + k];
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) return 0;
+    }
+    return 1;
+}
+
+/* A frame's size. Old versions of iTunes wrote 2.4 sizes the 2.3 way. */
+static uint32_t frame_size(const Buf *tag, size_t i, int ver)
+{
+    const uint8_t *h = tag->d + i;
+    if (ver == 2) return be24(h + 3);
+    uint32_t plain = be32(h + 4), safe = syncsafe(h + 4);
+    if (ver < 4) return plain;
+    if (plain != safe && plain <= tag->n && ((plain & 0x80808080) || !frame_at(tag, i + 10 + safe)) && frame_at(tag, i + 10 + plain)) return plain;
+    return safe;
+}
+
+static void id3v2_frames(Buf *tag, int ver, FrameFn fn, void *ud)
 {
     size_t i = 0, idl = ver == 2 ? 3 : 4, hl = ver == 2 ? 6 : 10;
     while (i + hl <= tag->n) {
         const uint8_t *h = tag->d + i;
         if (!h[0]) break; /* padding */
-        uint32_t sz = ver == 2 ? be24(h + 3) : ver >= 4 ? syncsafe(h + 4) : be32(h + 4);
+        uint32_t sz = frame_size(tag, i, ver), n = sz, skip = 0;
         if (sz == 0 || i + hl + sz > tag->n) break;
         char id[5] = { 0 };
         memcpy(id, h, idl);
-        fn(id, h + hl, sz, ud);
+        if (ver >= 4 && (h[9] & 2)) {
+            n = (uint32_t)unsync(tag->d + i + hl, sz);
+            tag->d[i + 9] &= (uint8_t)~2;   /* done; the next walk must not do it again */
+            memset(tag->d + i + hl + n, 0, sz - n);
+        }
+        if (ver >= 4 && (h[9] & 1)) skip = MIN(4, n);   /* the length once more */
+        fn(id, h + hl + skip, n - skip, ud);
         i += hl + sz;
     }
 }
@@ -721,3 +755,5 @@ char *tags_lyrics(const char *path)
     lyr_out = NULL;
     return res;
 }
+
+#include "tags_write.c"

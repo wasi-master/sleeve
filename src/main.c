@@ -478,6 +478,7 @@ int main(int argc, char **argv)
     if (!strcmp(mode, "scan")) return scan_main();
     if (!strcmp(mode, "genres")) return genres_main(argc > 2 && !strcmp(argv[2], "-v"));
     if (!strcmp(mode, "probe") && argc > 2) return probe_main(argv[2]);
+    if (!strcmp(mode, "tag") && argc > 2) return tags_main(argc, argv);
     if (!strcmp(mode, "upload")) return upload_main(argc, argv);
     if (!strcmp(mode, "remote")) return remote_main(argc, argv);
     if (!strcmp(mode, "ctl")) return ctl_main(argc - 1, argv + 1);
