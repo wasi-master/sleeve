@@ -92,6 +92,7 @@ static int long_press(const Hit *h)
     switch (h->act) {
     case A_PLAY_SONG: one = lib->songs[h->arg]; break;
     case A_PLAY_FOLDER_TRACK: one = h->arg; break;
+    case A_NOW_MENU: one = cur_track(); if (one < 0) return listen_long_press(h); break;
     case A_RESUME_BOOK: one = h->arg; break;
     case A_PLAY_SEARCH: if (h->arg < 0 || h->arg >= nsrch_songs_) return 0; one = srch_songs_[h->arg]; break;
     case A_PLAY_IN_VIEW: {
@@ -171,7 +172,7 @@ static int long_press(const Hit *h)
             sheet_item("Remove from queue", SA_Q_REMOVE, 0, 0);
         }
     } else if (sheet_.ntracks) {
-        sheet_item("Play next", SA_PLAY_NEXT, 0, 0);
+        if (h->act != A_NOW_MENU) sheet_item("Play next", SA_PLAY_NEXT, 0, 0);   /* it is playing */
         sheet_item("Add to queue", SA_ADD_QUEUE, 0, 0);
     }
     if (sheet_.ntracks) sheet_item("Add to playlist\xe2\x80\xa6", SA_ADD_PLAYLIST, 0, 0);
@@ -195,7 +196,7 @@ static int long_press(const Hit *h)
         if (is_found_cover(al)) sheet_item("Remove this cover", SA_ART_FORGET, h->arg, 0);
         else if (cover_wanted(al)) sheet_item("Find a cover", SA_ART_FIND, h->arg, 0);
     }
-    if (one >= 0 && !lib->tracks[one].ralbum && !is_book(&lib->tracks[one])) {
+    if (one >= 0 && !is_book(&lib->tracks[one])) {
         if (has_found_lyrics(lib->tracks[one].path)) sheet_item("Remove these lyrics", SA_LYR_FORGET, one, 0);
         else if (!own_lyrics(lib->tracks[one].path)) sheet_item("Find lyrics", SA_LYR_FIND, one, 0);
     }
@@ -332,8 +333,20 @@ static enum Present sheet_act(int i)
         status_refresh();
         load_order();
         break;
-    case SA_GOTO_ALBUM: { int a = sheet_.album; sheet_close(); push(V_ALBUM, a); return P_NAV; }
-    case SA_GOTO_ARTIST: { int a = sheet_.artist; sheet_close(); push(V_ARTIST, a); return P_NAV; }
+    case SA_GOTO_ALBUM: {
+        int a = sheet_.album;
+        sheet_close();
+        if (TOP.v == V_NOW) return open_playing_list(V_ALBUM, a);
+        push(V_ALBUM, a);
+        return P_NAV;
+    }
+    case SA_GOTO_ARTIST: {
+        int a = sheet_.artist;
+        sheet_close();
+        leave_now();
+        if (TOP.v != V_ARTIST || TOP.id != a) push(V_ARTIST, a);
+        return P_NAV;
+    }
     case SA_DELETE_PL: {
         int pl = sheet_.playlist;
         char t[300];
@@ -554,23 +567,11 @@ static enum Present act(Hit *h, int x)
     case A_VOL_SET: ipcf("VOL %d", h->arg); volpanel_at = now_ms(); break;
     case A_QUEUE: {
         if (now_kind() == NK_SPOT) { toast("Up next is in the Spotify app"); return P_UPDATE; }
-        load_order();
-        push(V_QUEUE, 0);
-        TOP.page = S.cur / Q_PER;
-        return P_NAV;
+        return open_queue();
     }
     case A_JUMP: ipcf("JUMP %d", h->arg); break;
-    case A_GOTO_ALBUM: {
-        char pk[12], pid[20];
-        if (!pod_parse_path(S.path, pk, pid)) { open_show(pk); return P_NAV; }
-        int t = cur_track();
-        if (t >= 0) push(V_ALBUM, lib->tracks[t].alb);
-        if (t >= 0) {
-            const Album *al = &lib->albums[lib->tracks[t].alb];
-            for (int i = 0; i < al->ntracks; i++) if (al->tracks[i] == t) TOP.page = i / TRACKS_PER;
-        }
-        return P_NAV;
-    }
+    case A_PLAYING_FROM: return open_playing_from();
+    case A_NOW_MENU: long_press(h); return P_UPDATE;
     case A_BT: open_bt_sheet(); return P_UPDATE;
     case A_RESCAN: reload_library(); return P_NAV;
     }

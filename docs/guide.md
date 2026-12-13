@@ -14,7 +14,7 @@ Tap an album, artist, song or playlist. Swipe sideways to turn pages. The Librar
 
 Long-press a song or album for its menu: play next, add to queue, add to (or create) a playlist, go to album/artist, song radio, file info and more. The queue screen can reorder and remove entries.
 
-On Now Playing, swipe left or right to skip and down to go back. Tap the cover to pause. A sleep timer (15/30/45/60 minutes, with a fade-out; or end of track/queue) is on the Now Playing sheet, in the KOReader menu and in KUAL/KUALA.
+On Now Playing, tap "Playing from" at the top to open the album, playlist, folder or search the music came from. The three dots have the song's menu. Swipe left or right to skip and down to go back. Tap the cover to pause. A sleep timer (15/30/45/60 minutes, with a fade-out; or end of track/queue) is on the Now Playing sheet, in the KOReader menu and in KUAL/KUALA.
 
 The power button puts up a poster of the current song and turns the light off; press it again to wake. Music keeps playing.
 
@@ -50,7 +50,7 @@ Bookmarks keep named places in audiobooks, long files and podcast episodes. Tap 
 
 Edit tags is in the long-press menu of songs, albums, artists, folders and playlists, and on the File info page. It changes title, artist, album, album artist, genre, year, track, disc and the cover in MP3, FLAC, Ogg Vorbis, Opus and M4A files. Open an album to change all its songs at once; fields that differ show "Mixed" and stay as they are unless you type something. "Fill in…" takes titles and numbers from file names, or album and artist from folders. Nothing is written until you tap Save, and the last save can be undone until Sleeve closes. WAV and raw AAC files, and songs on a server, can't be edited.
 
-Missing covers and lyrics can be looked up. Hold an album and tap "Find a cover", or hold a song and tap "Find lyrics". Settings › Library can do it by itself for songs as they play (off at first), or look for every missing cover at once. Covers come from Apple's catalogue and lyrics from LRCLIB, which are sent the artist, album, title and length. Your music folder isn't changed, and a wrong match can be removed from the same menu.
+Missing covers and lyrics can be looked up. Hold an album and tap "Find a cover", or hold a song and tap "Find lyrics". Settings › Library can get missing lyrics and missing covers by itself as songs play (two switches, both off at first), or look for every missing cover at once. Lyrics are looked up for songs on your servers too. Covers come from Apple's catalogue and lyrics from LRCLIB, which are sent the artist, album, title and length. Your music folder isn't changed, and a wrong match can be removed from the same menu.
 
 ## Media servers and Sleeve Helper
 

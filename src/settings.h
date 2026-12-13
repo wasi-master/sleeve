@@ -40,7 +40,8 @@ typedef struct {
     int cache_gb;         /* server song cache limit */
     int ahead;            /* songs fetched from servers, and episodes downloaded, before their turn */
     int ahead_charging;   /* the same while plugged in, when that is more */
-    int lookup;           /* find missing covers and lyrics on the internet while playing */
+    int lookup;           /* find missing covers on the internet while playing */
+    int lookup_lyrics;    /* and missing lyrics */
     /* podcasts */
     int pod_autodl;       /* download the newest episode of each show */
     int pod_delete_played;/* episodes heard to the end leave the Kindle */

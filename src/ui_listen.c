@@ -791,8 +791,22 @@ static enum Present listen_act(Hit *h, int x)
 }
 
 /* Long presses: an episode, a show, a station. 1 when a menu opened. */
+static enum Present open_playing_from(void);
+
 static int listen_long_press(const Hit *h)
 {
+    if (h->act == A_NOW_MENU && pod_is_path(S.path)) {   /* the episode playing */
+        PodFeed f;
+        PodEp e;
+        char p[400];
+        if (pod_lookup(S.path, &f, &e)) return 0;
+        snprintf(sheet_pod_, sizeof sheet_pod_, "%s", S.path);
+        sheet_open(SH_ITEM, e.title, f.title);
+        sheet_item("Go to show", SA_POD_SHOW, 0, 0);
+        if (!pod_downloaded(sheet_pod_, p, sizeof p)) sheet_item("Download", SA_POD_GET, 0, 0);
+        sheet_item(pod_played(sheet_pod_) ? "Mark as not played" : "Mark as played", SA_POD_PLAYED, 0, 0);
+        return 1;
+    }
     if (h->act == A_POD_EP && h->arg >= 0 && h->arg < neps_) {
         PodEp *e = &eps_[h->arg];
         pod_path(ep_key_, e->id, sheet_pod_, sizeof sheet_pod_);
@@ -830,6 +844,7 @@ static enum Present listen_sheet_act(int act)
         toast(act == SA_POD_NEXT ? "Plays next" : "Added to the queue");
         break;
     }
+    case SA_POD_SHOW: sheet_close(); return open_playing_from();
     case SA_POD_GET: pod_job_download(sheet_pod_); toast("Downloading"); break;
     case SA_POD_RMDL:
         if (!strcmp(S.path, sheet_pod_)) { toast("That episode is playing"); break; }

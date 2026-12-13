@@ -283,6 +283,7 @@ static int online_poll(void)
         if (k >= 0) net_tracks_[nnet_++] = k;
     }
     free(paths);
+    if (os.kind == ON_RADIO) net_q_[0] = 0;   /* these songs answer no search */
     if (os.kind == ON_RADIO && net_radio_wanted_) {
         net_radio_wanted_ = 0;
         if (!nnet_) { toast("No songs found"); return 1; }

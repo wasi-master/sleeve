@@ -136,8 +136,11 @@ static int settings_rows(int page, SRow *r)
         snprintf(sv.sub, sizeof sv.sub, "If music is playing when Sleeve opens");
         r[n++] = sv;
         r[n++] = (SRow){ .header = 1, .label = "COVERS AND LYRICS" };
-        SRow lk = { .label = "Look up what's missing", .toggle = 1, .on = cfg.lookup, .id = SET_LOOKUP };
-        snprintf(lk.sub, sizeof lk.sub, "Sends song names to Apple and LRCLIB");
+        SRow ll = { .label = "Get missing lyrics", .toggle = 1, .on = cfg.lookup_lyrics, .id = SET_LOOKUP_LYRICS };
+        snprintf(ll.sub, sizeof ll.sub, "As songs play. Sends their names to LRCLIB");
+        r[n++] = ll;
+        SRow lk = { .label = "Get missing covers", .toggle = 1, .on = cfg.lookup, .id = SET_LOOKUP };
+        snprintf(lk.sub, sizeof lk.sub, "As songs play. Sends album names to Apple");
         r[n++] = lk;
         SRow fc = { .label = "Covers for every album", .id = SET_FIND_COVERS, .button = "Find" };
         snprintf(fc.sub, sizeof fc.sub, "About 20 a minute");
@@ -580,6 +583,7 @@ static IconFn row_icon(const SRow *r)
     case SET_EQ_PRE: return ic_volume;
     case SET_OWN_SOUND: return ic_headphones;
     case SET_LOOKUP: return ic_search;
+    case SET_LOOKUP_LYRICS: return ic_doc;
     case SET_FIND_COVERS: return ic_image;
     case SET_CROSSFADE: return ic_crossfade;
     case SET_LEVEL: return ic_volume;
@@ -954,7 +958,8 @@ static enum Present settings_act(int v, int dir)
     case SET_SPOTIFY: cfg.spotify = !cfg.spotify; break;
     case SET_OWN_SOUND: sound_own_toggle(); return P_UPDATE;
     case SET_EQ_EDIT: push(V_EQ, 0); return P_NAV;
-    case SET_LOOKUP: cfg.lookup = !cfg.lookup; break;
+    case SET_LOOKUP: cfg.lookup = !cfg.lookup; looked_up_[0] = 0; break;
+    case SET_LOOKUP_LYRICS: cfg.lookup_lyrics = !cfg.lookup_lyrics; looked_up_[0] = 0; break;
     case SET_FIND_COVERS: find_all_covers(); return P_UPDATE;
     case SET_SPOT_FORGET:
         if (!confirmed(id, "sign Spotify out on this Kindle")) return P_UPDATE;

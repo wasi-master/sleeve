@@ -281,6 +281,56 @@ static void updates(void)
     depth_ = 1;
 }
 
+static void from(const char *kind, const char *name)
+{
+    snprintf(ctx_kind, sizeof ctx_kind, "%s", kind);
+    snprintf(ctx_name, sizeof ctx_name, "%s", name);
+    depth_ = 0; push(V_LIBRARY, 0); push(V_NOW, 0);
+}
+static void playing_from(void)
+{
+    Status was = S;
+    S.ok = 1; S.st = ST_PLAYING; S.fetch = -1; S.dur = 5;
+    snprintf(S.path, sizeof S.path, BAND "02 Middle.flac");
+    int t = song(S.path), alb = lib->tracks[t].alb;
+    const char *title = lib->albums[alb].title;
+    from("ALBUM", title);
+    CHECK(tap(A_PLAYING_FROM, 0) && TOP.v == V_ALBUM && TOP.id == alb && depth_ == 2, "the album, in place of Now Playing: %d at %d", TOP.v, depth_);
+    push(V_NOW, 0); tap(A_PLAYING_FROM, 0);
+    CHECK(TOP.v == V_ALBUM && depth_ == 2, "pages don't pile up: %d", depth_);
+    char words[80];
+    snprintf(words, sizeof words, "%s", track_title(&lib->tracks[t]));
+    char quoted[100];
+    snprintf(quoted, sizeof quoted, "\xe2\x80\x9c%s\xe2\x80\x9d", words);
+    from("SEARCH", quoted);
+    CHECK(tap(A_PLAYING_FROM, 0) && TOP.v == V_SEARCH && !strcmp(srch_text, words) && !srch_kb && nsrch_songs_ > 0,
+          "the search: %s, %d songs", srch_text, nsrch_songs_);
+    CHECK(tap(A_BACK, 0) && TOP.v == V_LIBRARY, "and back");
+    from("FOLDER", "Some Band");
+    CHECK(tap(A_PLAYING_FROM, 0) && TOP.v == V_FOLDER && !strcmp(folders_[TOP.id].name, "Some Band"), "a folder around the song's");
+    from("SONGS", "All songs");
+    CHECK(tap(A_PLAYING_FROM, 0) && TOP.v == V_LIBRARY && tab_ == TAB_SONGS && depth_ == 1, "all songs");
+    from("ALBUM", title);
+    CHECK(tap(A_NOW_MENU, 0) && sheet_.kind == SH_ITEM && TOP.v == V_NOW, "the dots open a menu");
+    for (int i = 0; i < sheet_.n; i++) CHECK(strcmp(sheet_.items[i].label, "Play next"), "it is playing already");
+    CHECK(pick("Go to artist") && TOP.v == V_ARTIST, "Go to artist");
+    from("ALBUM", title);
+    CHECK(tap(A_NOW_MENU, 0) && pick("Go to album") && TOP.v == V_ALBUM && TOP.id == alb, "Go to album");
+    /* a settings file from before lyrics had a switch of their own */
+    cfg.lookup = 1; cfg.lookup_lyrics = 0;
+    CHECK(!settings_save(), "saved"); settings_load();
+    CHECK(cfg.lookup && !cfg.lookup_lyrics, "two switches: %d %d", cfg.lookup, cfg.lookup_lyrics);
+    char *d, *l;
+    read_file(DATA_DIR "/settings.conf", &d, NULL);
+    if ((l = strstr(d, "lookup_lyrics="))) memcpy(l, "x", 1);
+    FILE *f = fopen(DATA_DIR "/settings.conf", "w"); fputs(d, f); fclose(f); free(d);
+    settings_load();
+    CHECK(cfg.lookup && cfg.lookup_lyrics, "the old switch meant both");
+    cfg.lookup = cfg.lookup_lyrics = 0; settings_save();
+    S = was;
+    depth_ = 0; push(V_LIBRARY, 0);
+}
+
 int main(void)
 {
     pthread_t th;
@@ -296,6 +346,9 @@ int main(void)
     int before = fails;
     tags();
     printf("%s  tag editor\n", fails > before ? "FAIL" : "ok  ");
+    before = fails;
+    playing_from();
+    printf("%s  playing from and the song menu\n", fails > before ? "FAIL" : "ok  ");
     before = fails;
     equalizer();
     printf("%s  equalizer\n", fails > before ? "FAIL" : "ok  ");

@@ -98,23 +98,23 @@ static void remove_found_lyrics(const char *path)
     toast("Lyrics removed");
 }
 
-/* With the setting on: looks up what the playing song lacks, once a song. */
+/* With the settings on: looks up what the playing song lacks, once a song.
+ * Servers have covers of their own, but seldom lyrics. */
 static void lookup_playing(void)
 {
-    static char done[1024];
-    if (!cfg.lookup || S.st != ST_PLAYING || !strcmp(done, S.path) || lookup_resting()) return;
+    if ((!cfg.lookup && !cfg.lookup_lyrics) || S.st != ST_PLAYING || !strcmp(looked_up_, S.path) || lookup_resting()) return;
     int ti = cur_track();
     if (ti < 0) return;
     const Track *t = &lib->tracks[ti];
     const Album *al = &lib->albums[t->alb];
     char p[300];
-    if (t->ralbum || S.pos < 10) return;   /* songs of your own, and not while skipping through */
+    if (S.pos < 10) return;   /* not while skipping through */
     if (!net_up()) return;
-    snprintf(done, sizeof done, "%s", S.path);
+    snprintf(looked_up_, sizeof looked_up_, "%s", S.path);
     lookup_cover_path(al->key, p, sizeof p);
-    if (cover_wanted(al) && !lookup_missed(p)) lookup_cover(al->key, al->artist, al->title, 0);
+    if (cfg.lookup && !t->ralbum && cover_wanted(al) && !lookup_missed(p)) lookup_cover(al->key, al->artist, al->title, 0);
     lookup_lyrics_path(t->path, p, sizeof p);
-    if (!is_book(t) && t->title[0] && strcmp(track_artist(t), "Unknown artist") && !lyr_load(t->path) && !lookup_missed(p))
+    if (cfg.lookup_lyrics && !is_book(t) && t->title[0] && strcmp(track_artist(t), "Unknown artist") && !lyr_load(t->path) && !lookup_missed(p))
         lookup_lyrics(t->path, track_artist(t), track_title(t), al->title, t->dur, 0);
 }
 

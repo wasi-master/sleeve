@@ -35,7 +35,7 @@ static void defaults(void)
     cfg.progress_rate = PROGRESS_SECOND;
     cfg.min_len = 0;
     cfg.cache_gb = 2;
-    cfg.lookup = 0;   /* sends what you play to Apple and LRCLIB: off until asked for */
+    cfg.lookup = cfg.lookup_lyrics = 0;   /* sends what you play to Apple and LRCLIB: off until asked for */
     cfg.pod_autodl = 1;
     cfg.pod_delete_played = 1;
     cfg.pod_speed = 100;
@@ -99,7 +99,8 @@ void settings_load(void)
         else if (!strcmp(line, "cache_gb")) cfg.cache_gb = clampi(v, 1, 64);
         else if (!strcmp(line, "ahead")) cfg.ahead = clampi(v, 0, 50);
         else if (!strcmp(line, "ahead_charging")) cfg.ahead_charging = clampi(v, 0, 50);
-        else if (!strcmp(line, "lookup")) cfg.lookup = !!v;
+        else if (!strcmp(line, "lookup")) cfg.lookup = cfg.lookup_lyrics = !!v;   /* one setting for both before 0.8.1 */
+        else if (!strcmp(line, "lookup_lyrics")) cfg.lookup_lyrics = !!v;
         else if (!strcmp(line, "tabs_known")) tabs_known = v;
         else if (!strcmp(line, "pod_autodl")) cfg.pod_autodl = !!v;
         else if (!strcmp(line, "pod_delete_played")) cfg.pod_delete_played = !!v;
@@ -140,8 +141,8 @@ int settings_save(void)
     eq_write(cfg.band, cfg.nband, bands, sizeof bands);
     fprintf(f, "eq_bands=%s\neq_pre=%d\n", bands, cfg.eq_pre);
     fprintf(f, "status_bar=%d\nidle_sleep=%d\n", cfg.status_bar, cfg.idle_sleep);
-    fprintf(f, "theme=%d\ntext_large=%d\ntext_size=%d\nscreen_timeout=%d\nprogress_rate=%d\nmin_len=%d\ncache_gb=%d\nlookup=%d\n", cfg.theme,
-            cfg.text_size > 0, cfg.text_size, cfg.screen_timeout, cfg.progress_rate, cfg.min_len, cfg.cache_gb, cfg.lookup);
+    fprintf(f, "theme=%d\ntext_large=%d\ntext_size=%d\nscreen_timeout=%d\nprogress_rate=%d\nmin_len=%d\ncache_gb=%d\nlookup=%d\nlookup_lyrics=%d\n", cfg.theme,
+            cfg.text_size > 0, cfg.text_size, cfg.screen_timeout, cfg.progress_rate, cfg.min_len, cfg.cache_gb, cfg.lookup, cfg.lookup_lyrics);
     fprintf(f, "pod_autodl=%d\npod_delete_played=%d\npod_skip_back=%d\npod_skip_fwd=%d\npod_speed=%d\n", cfg.pod_autodl,
             cfg.pod_delete_played, cfg.pod_skip_back, cfg.pod_skip_fwd, cfg.pod_speed);
     fprintf(f, "ahead=%d\nahead_charging=%d\n", cfg.ahead, cfg.ahead_charging);

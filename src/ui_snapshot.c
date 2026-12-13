@@ -79,6 +79,7 @@ int ui_snapshot(const char *out)
     depth_ = 0; push(V_LIBRARY, 0); push(V_NOW, 0); snap(out, "now");
     S.shuf = 1; S.rep = 2; S.st = ST_PAUSED; S.bt[0] = 0; volpanel_ = 1; snap(out, "now-volume");
     volpanel_ = 0; S.shuf = 0; S.rep = 0; S.st = ST_PLAYING;
+    { Hit hm = { { 0 }, A_NOW_MENU, 0, 1 }; if (long_press(&hm)) snap(out, "now-menu"); sheet_close(); }
     push(V_QUEUE, 0); snap(out, "queue");
     sleeping_ = 1; snap(out, "sleep"); sleeping_ = 0;
 

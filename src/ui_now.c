@@ -38,6 +38,7 @@ static cairo_surface_t *vinyl(void)
 typedef struct { double t; char *s; } LLine;
 static struct { char path[1024]; LLine *l; int n, synced; } lyr_;
 static int lyrics_on_, lyr_page_;
+static char looked_up_[1024];   /* the last song whose cover and lyrics were looked up unasked */
 
 static int lline_cmp(const void *a, const void *b)
 {
@@ -120,7 +121,8 @@ static int lyr_load(const char *path)
 /* Lyrics of its own: beside the file or in it. */
 static int own_lyrics(const char *path)
 {
-    char lrc[1100];
+    char lrc[1100], cached[700];
+    if (!strncmp(path, "srv:", 4)) { if (!remote_cached(path, cached, sizeof cached)) return 0; path = cached; }
     snprintf(lrc, sizeof lrc, "%s", path);
     char *dot = strrchr(lrc, '.'), *slash = strrchr(lrc, '/');
     if (dot && (!slash || dot > slash) && dot + 5 < lrc + sizeof lrc) strcpy(dot, ".lrc");
@@ -271,7 +273,7 @@ static void draw_now(cairo_t *cr)
     int nk = tk ? NK_TRACK : now_kind();
     if (tk || nk == NK_POD) {
         ic_more(cr, (Icon){ W - PADX - 56, 96, 56 });
-        hit(W - PADX - 112, 40, 112, 112, A_GOTO_ALBUM, 0, 1);
+        hit(W - PADX - 112, 40, 112, 112, A_NOW_MENU, 0, 1);
     }
     char over[64];
     snprintf(over, sizeof over, "PLAYING FROM %s", nk == NK_SPOT ? "SPOTIFY" : ctx_kind);
@@ -279,6 +281,7 @@ static void draw_now(cairo_t *cr)
     text(cr, &T_OVERLINE, W / 2.0, 83, CENTER, MIN(760, W - 2 * (PADX + 124)), over);
     gray(cr, 0);
     text(cr, &T_CONTEXT, W / 2.0, 127, CENTER, MIN(760, W - 2 * (PADX + 124)), nk == NK_SPOT ? (S.lname[0] ? S.lname : "Spotify app") : ctx_name[0] ? ctx_name : "Queue");
+    if (nk != NK_SPOT) hit(PADX + 124, 40, W - 2 * (PADX + 124), 112, A_PLAYING_FROM, 0, 1);
 
     int has_lyr = lyr_load(S.path);
     if (lyrics_on_ && has_lyr) {
