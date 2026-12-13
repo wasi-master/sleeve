@@ -409,6 +409,7 @@ static int srv_page_poll(void)
     return 1;
 }
 
+#ifdef SLEEVE_HOST
 static void snap(const char *dir, const char *name);
 static void snap_servers(const char *out)
 {
@@ -445,3 +446,4 @@ static void snap_servers(const char *out)
         pop();
     }
 }
+#endif

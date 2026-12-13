@@ -253,3 +253,17 @@ Processor time was small even then. Most of the floor is the cost of being awake
 **Player, playing.** Sound is decoded in bursts. With the screen in use the queue holds 0.35 to 0.75 seconds, so a new equalizer setting is heard soon. With the screen asleep (`SCREEN 0`) or Sleeve closed it holds 1.5 to 8 seconds. The Bluetooth name comes from events, with a poll every two minutes instead of a new process every five seconds. `deferSuspend` is 300 seconds instead of 900, so the Kindle can rest sooner after the music stops.
 
 The tests count wakeups: none while paused. The suspend steps were tried on a Mac against scripts standing in for lipc. None of this section's code has run on the Kindle yet, so the saving itself is not measured.
+
+## Tag editor, equalizer, text sizes (0.7.0, 2026-12-13)
+
+**Writing tags** (`src/tags_write.c`). Every save writes a full copy to `.sleeve/tag.tmp.<ext>`, reads it back to check the tags and that the sound has the same bytes, and renames it over the original. A pulled plug leaves the old file or the new one. Nothing is changed in place, so a save needs free space for one whole song. The file's time moves on by two seconds, because FAT can't store less and the library looks at times to spot changes. Frames and comments Sleeve doesn't know are carried over. Fragmented M4A files, damaged tags and files whose name doesn't match their format are refused.
+
+**Text sizes** (`gfx_set_zoom` in `src/gfx.c`). `W` and `H` are the page, not the panel. At 1.3 the page is 978 by 1304 and Cairo enlarges the drawing, so a layout only has to cope with a smaller page. Covers are the exception: `art.c` dithers them for the panel's pixels, so they are made at `gfx_px(size)` and painted with `gfx_paint`, never enlarged. Touches are divided by the zoom in the main loop. The quick panel and the sleep screen stay at their own size. After changing a layout, look at it with `SLEEVE_TEXT=3`; `tests/run-screens.sh` checks that buttons are on the screen and can be hit at each size. 0.6's "Larger text" turns into Large, and `text_large` is still written so an older Sleeve can read the file.
+
+**Equalizer** (`src/eq.c`). Bands are kept in `settings.conf` as `eq_bands`, gains in tenths of a decibel and Q in hundredths. The old five `eq0` to `eq4` lines are read when that is missing. `eq_pre=999` means the preamp follows the loudest point of the curve. Filters keep their state when a band moves, so dragging doesn't click.
+
+**Saving files.** Everything in `.sleeve` that matters goes through `commit_file()`: write beside, sync, rename.
+
+**Refilling `sysroot/`.** It isn't in git. Copy libc, libm, libz.so.1, libpng16.so.16, libpixman-1.so.0, libfreetype.so.6, libfontconfig.so.1, libharfbuzz.so.0 and libcairo.so.2 from the Kindle's `/lib` and `/usr/lib` into `sysroot/usr/lib`, then add the plain `.so` links beside them.
+
+**Deploying.** `./deploy.sh` copies the new version next to the old one, swaps them, and keeps the old app and the settings in `/mnt/us/.sleeve-backup`. It refuses to run while Sleeve is open, or when a source file is newer than the build.

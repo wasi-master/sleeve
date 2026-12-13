@@ -25,6 +25,7 @@ if [ "$1" = back ]; then
     [ -x $K/app/bin/sleeve ] || { echo 'No earlier version to go back to' >&2; exit 1; }
     $E/sleeve/bin/sleeve ctl QUIT >/dev/null 2>&1 || true
     rm -rf $K/swap; mv $E/sleeve $K/swap; mv $K/app $E/sleeve; mv $K/swap $K/app
+    [ -d $E/sleeve/helper ] || [ ! -d $K/app/helper ] || mv $K/app/helper $E/sleeve/helper
     $E/sleeve/bin/sleeve version"
   echo "Settings and history weren't touched. Their copy is in $K/data."
   exit 0
