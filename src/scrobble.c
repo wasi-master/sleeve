@@ -85,9 +85,8 @@ void scrobble_cfg_save(const ScrobbleCfg *c)
     fprintf(f, "lb_token=%s\nlb_user=%s\nlfm_sk=%s\nlfm_user=%s\noff=%d\n", c->lb_token, c->lb_user, c->lfm_sk, c->lfm_user,
             c->off);
     if (strcmp(c->lfm_key, SLEEVE_LASTFM_KEY)) fprintf(f, "lfm_key=%s\nlfm_secret=%s\n", c->lfm_key, c->lfm_secret);
-    fclose(f);
-    chmod(CONF_FILE ".tmp", 0600);
-    rename(CONF_FILE ".tmp", CONF_FILE);
+    fchmod(fileno(f), 0600);
+    commit_file(f, CONF_FILE ".tmp", CONF_FILE);
 }
 
 int scrobble_lfm_has_key(const ScrobbleCfg *c) { return c->lfm_key[0] && c->lfm_secret[0]; }
@@ -315,8 +314,7 @@ static void drop_front(const char *path, size_t consumed)
         FILE *f = fopen(SCROBBLE_DIR "/q.tmp", "w");
         if (f) {
             if (consumed < n) fwrite(d + consumed, 1, n - consumed, f);
-            fclose(f);
-            rename(SCROBBLE_DIR "/q.tmp", path);
+            commit_file(f, SCROBBLE_DIR "/q.tmp", path);   /* on a failure they go out again: better twice than never */
         }
         free(d);
     }
@@ -427,8 +425,7 @@ static void write_status(void)
     FILE *f = fopen(STATUS_FILE ".tmp", "w");
     if (!f) return;
     fprintf(f, "%d\t%ld\n%s\n%s\n", last_.sent, last_.last_sent, last_.err_lb, last_.err_lfm);
-    fclose(f);
-    rename(STATUS_FILE ".tmp", STATUS_FILE);
+    commit_file(f, STATUS_FILE ".tmp", STATUS_FILE);
 }
 
 void scrobble_status(ScrobbleStatus *out)

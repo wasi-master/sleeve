@@ -240,7 +240,12 @@ static void api_put(Conn *c, const char *rel, long long len)
         reply_text(c->fd, 500, "The upload stopped part way");
         return;
     }
-    rename(part, path);
+    if (rename(part, path)) {
+        unlink(part);
+        set_current("", 0, 0);
+        reply_text(c->fd, 500, "Couldn't save it on the Kindle");
+        return;
+    }
     pthread_mutex_lock(&mu_);
     st_.files_done++;
     st_.changed = 1;

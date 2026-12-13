@@ -198,8 +198,7 @@ int servers_save(const Server *s, int n)
         fprintf(f, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\t%s\n", type_keys[s[i].type], s[i].name, s[i].url, s[i].user, s[i].token,
                 s[i].uid, s[i].salt, s[i].off ? "off" : "on", s[i].key, s[i].away,
                 s[i].rate, s[i].every, s[i].lib, s[i].libname, s[i].dir);
-    if (fclose(f)) return -1;
-    return rename(tmp, SERVERS_FILE);
+    return commit_file(f, tmp, SERVERS_FILE);
 }
 
 /* A server answers somewhere else now. Its key stays, so its songs, covers
@@ -2813,13 +2812,13 @@ int remote_sync(const Server *s, volatile int *cancel, void (*progress)(int phas
             if (got < page || (total && count >= total)) break;
         }
     }
-    if (fclose(f) || rc || *cancel) {
-        unlink(tmp);
+    if (rc || *cancel) { fclose(f); unlink(tmp); }
+    else if (commit_file(f, tmp, path)) { rc = -1; snprintf(err, (size_t)cap, "The Kindle's storage is full"); }
+    if (rc || *cancel) {
         free(cv);
         if (*cancel && !rc) snprintf(err, (size_t)cap, "Stopped");
         return -1;
     }
-    rename(tmp, path);
     logmsg("remote: %s: %d songs, %d albums", s->name, count, ncv);
 
     /* covers: small ones, only those not here yet */
@@ -2897,11 +2896,9 @@ static int helper_lists(const Server *s, const char *key, volatile int *cancel, 
     }
     cJSON_Delete(j);
     free(seen);
-    int bad = fclose(L) | fclose(X);
-    if (rc || bad || *cancel) { unlink(lt); unlink(xt); return rc ? rc : -1; }
-    rename(xt, xp);
-    rename(lt, lp);
-    return 0;
+    if (rc || *cancel) { fclose(L); fclose(X); unlink(lt); unlink(xt); return rc ? rc : -1; }
+    int bad = commit_file(X, xt, xp);
+    return commit_file(L, lt, lp) || bad ? -1 : 0;
 }
 
 /* ---- playlists kept on the Kindle: <key>.keep, one id a line (older files: "id\tname") ---- */
@@ -3284,8 +3281,7 @@ static int found_add(const Server *s, const char *key, const cJSON *songs, char 
     }
     free(ids);
     free(old);
-    if (fclose(f)) { unlink(tp); free(cv); return -1; }
-    rename(tp, fp);
+    if (commit_file(f, tp, fp)) { free(cv); return -1; }
     *covers = cv;   /* fetched after the results are shown */
     *ncovers = ncv;
     (void)s;

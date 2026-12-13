@@ -138,7 +138,9 @@ int phone_api(const char *method, const char *target, const char *body, size_t l
         cJSON_Delete(in);
         str_trim(s.url);
         str_trim(s.name);
-        if (radio_save(&s)) return fail(out, 400, "A station's address starts with http:// or https://");
+        if (strncasecmp(s.url, "http://", 7) && strncasecmp(s.url, "https://", 8))
+            return fail(out, 400, "A station's address starts with http:// or https://");
+        if (radio_save(&s)) return fail(out, 500, "Couldn't save it on the Kindle");
         mark_changed();
         return done(out, NULL);
     }

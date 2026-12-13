@@ -370,16 +370,15 @@ static int load_feeds(PodFeed **out)
     return n;
 }
 
-static void save_feeds(const PodFeed *f, int n)
+static int save_feeds(const PodFeed *f, int n)
 {
     mkdir_p(POD_DIR);
     FILE *o = fopen(FEEDS_FILE ".tmp", "w");
-    if (!o) return;
+    if (!o) return -1;
     for (int i = 0; i < n; i++)
         fprintf(o, "%s\t%s\t%s\t%s\t%s\t%ld\t%ld\t%ld\t%d\n", f[i].key, f[i].url, f[i].title, f[i].author, f[i].image,
                 f[i].added, f[i].checked, f[i].latest, f[i].nep);
-    fclose(o);
-    rename(FEEDS_FILE ".tmp", FEEDS_FILE);
+    return commit_file(o, FEEDS_FILE ".tmp", FEEDS_FILE);
 }
 
 static int cmp_latest(const void *a, const void *b)
@@ -447,8 +446,7 @@ static void save_episodes(const char *key, const PodEp *e, int n)
     for (int i = 0; i < n; i++)
         fprintf(o, "%s\t%ld\t%d\t%lld\t%s\t%s\t%s\t%s\n", e[i].id, e[i].date, e[i].dur, e[i].size, e[i].ext, e[i].title,
                 e[i].url, e[i].desc);
-    fclose(o);
-    rename(t, p);
+    commit_file(o, t, p);
 }
 
 void pod_cover(const char *key, char *out, int cap) { snprintf(out, (size_t)cap, "%s/%s.img", POD_DIR, key); }
@@ -532,9 +530,10 @@ int pod_subscribe(const char *url_in, char key[12], char *err, int cap)
     int n = load_feeds(&all);
     all = xrealloc(all, sizeof(PodFeed) * (n + 1));
     all[n++] = f;
-    save_feeds(all, n);
+    int bad = save_feeds(all, n);
     pthread_mutex_unlock(&fmu_);
     free(all);
+    if (bad) { snprintf(err, (size_t)cap, "The Kindle's storage is full"); return -1; }
     snprintf(key, 12, "%s", f.key);
     logmsg("podcast: subscribed to %s (%s, %d episodes)", f.title, f.url, f.nep);
     return 0;
@@ -769,8 +768,7 @@ void pod_set_played(const char *path, int on)
             if (f) {
                 fwrite(played_ + 1, 1, (size_t)(at - played_), f);
                 fputs(at + strlen(k), f);
-                fclose(f);
-                rename(PLAYED_FILE ".tmp", PLAYED_FILE);
+                commit_file(f, PLAYED_FILE ".tmp", PLAYED_FILE);
             }
         }
     }

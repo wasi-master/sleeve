@@ -1691,7 +1691,7 @@ static void set_book_speed(int ti, int pct)
     }
     free(old);
     if (pct != 100) for (int i = 0; i < n; i++) fprintf(f, "%d\t%s\n", pct, lib->tracks[set[i]].path);
-    if (fclose(f) || rename(SPEED_FILE ".tmp", SPEED_FILE)) { toast("Couldn't save the speed"); return; }
+    if (commit_file(f, SPEED_FILE ".tmp", SPEED_FILE)) { toast("Couldn't save the speed"); return; }
     ipcf("SPEEDS");
 }
 

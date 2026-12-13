@@ -164,7 +164,8 @@ int read_file(const char *path, char **out, size_t *len)
 
 int commit_file(FILE *f, const char *tmp, const char *dst)
 {
-    int bad = ferror(f) != 0;
+    /* onto the drive before it takes the old one's place, or a flat battery could leave an empty file */
+    int bad = fflush(f) || ferror(f) || (fsync(fileno(f)) && errno != EINVAL && errno != ENOSYS);
     if (fclose(f)) bad = 1;
     if (!bad && !rename(tmp, dst)) return 0;
     logmsg("couldn't write %s", dst);

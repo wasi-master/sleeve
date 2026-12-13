@@ -57,18 +57,17 @@ static int load(Station **out)
     return n;
 }
 
-static void store(const Station *s, int n)
+static int store(const Station *s, int n)
 {
     mkdir_p(RADIO_DIR);
     FILE *f = fopen(STATIONS_FILE ".tmp", "w");
-    if (!f) return;
+    if (!f) return -1;
     for (int i = 0; i < n; i++) {
         Station x = s[i];
         clean(x.name); clean(x.url); clean(x.logo); clean(x.tags); clean(x.country); clean(x.codec);
         fprintf(f, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\n", x.name, x.url, x.logo, x.tags, x.country, x.codec, x.bitrate, x.uuid);
     }
-    fclose(f);
-    rename(STATIONS_FILE ".tmp", STATIONS_FILE);
+    return commit_file(f, STATIONS_FILE ".tmp", STATIONS_FILE);
 }
 
 int radio_saved(Station **out)
@@ -98,10 +97,10 @@ int radio_save(const Station *st)
     if (at < 0) { s = xrealloc(s, sizeof(Station) * (n + 1)); at = n++; }
     s[at] = *st;
     if (!s[at].name[0]) snprintf(s[at].name, sizeof s[at].name, "%s", st->url);
-    store(s, n);
+    int bad = store(s, n);
     pthread_mutex_unlock(&fmu_);
     free(s);
-    return 0;
+    return bad;
 }
 
 void radio_remove(const char *url)

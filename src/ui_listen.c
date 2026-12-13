@@ -668,7 +668,8 @@ static void *logo_thread(void *arg)
 
 static void save_station(const Station *s)
 {
-    radio_save(s);
+    if (radio_save(s)) { toast("Couldn't save it. Is the Kindle full?"); return; }
+    toast("Saved %s", s->name);
     Station *copy = xmalloc(sizeof *copy);
     *copy = *s;
     pthread_t t;
@@ -751,7 +752,7 @@ static enum Present listen_act(Hit *h, int x)
         if (h->arg < 0 || h->arg >= nrhits_) return -1;
         Station *s = &rhits_[h->arg];
         if (!radio_find(s->url, NULL)) { radio_remove(s->url); toast("Removed %s", s->name); }
-        else { save_station(s); toast("Saved %s", s->name); }
+        else save_station(s);
         return P_UPDATE;
     }
     case A_RAD_CHIP:
@@ -782,7 +783,6 @@ static enum Present listen_act(Hit *h, int x)
             for (int i = 0; i < nrhits_; i++) if (!strcmp(rhits_[i].url, S.path)) s = rhits_[i];
             if (!s.logo[0] && !strcmp(S.path, played_url_)) snprintf(s.logo, sizeof s.logo, "%s", played_logo_);
             save_station(&s);
-            toast("Saved %s", s.name);
         }
         return P_UPDATE;
     }
