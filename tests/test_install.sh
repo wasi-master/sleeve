@@ -33,6 +33,8 @@ ok "an update keeps settings, music, helper and the old version" 'is 1.1.0 && [ 
 ok "a zip given by name stays; KOReader gets its plugin" '[ -f "$T/Sleeve-1.1.0.zip" ] && grep -q 1.1.0 "$K/koreader/plugins/sleeve.koplugin/main.lua"'
 run "$T/Sleeve-1.2.0.zip"; ok "one that does not run changes nothing" '[ $rc = 1 ] && is 1.1.0'
 head -c 900 "$T/Sleeve-1.0.0.zip" > "$K/Sleeve-9.zip"; run; ok "a damaged zip changes nothing and stays" '[ $rc = 1 ] && is 1.1.0 && [ -e "$K/Sleeve-9.zip" ]'; rm "$K/Sleeve-9.zip"
+printf '#!/bin/sh\nsleep 5\n' > "$T/sleeve-ui"; chmod +x "$T/sleeve-ui"; "$T/sleeve-ui" ui & O=$!
+run "$T/Sleeve-1.0.0.zip"; ok "waits for Sleeve to be closed" '[ $rc = 1 ] && is 1.1.0 && echo "$out" | grep -q "is open"'; kill $O; wait $O 2>/dev/null
 (cd "$T" && echo x > other && zip -q other.zip other); run "$T/other.zip"; ok "some other zip is refused" '[ $rc = 1 ] && echo "$out" | grep -q "isn.t Sleeve"'
 echo "# mine" > "$K/documents/Sleeve.sh"; run "$T/Sleeve-1.0.0.zip"; ok "a file of yours called Sleeve.sh is left alone" 'is 1.0.0 && grep -q "# mine" "$K/documents/Sleeve.sh"'
 
