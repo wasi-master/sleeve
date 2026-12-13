@@ -4,6 +4,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sleeve: try it in your browser</title>
 <meta name="description" content="A music player for jailbroken Kindles. Try its real screens here before you install it.">
+<meta property="og:title" content="Sleeve, a music player for jailbroken Kindles">
+<meta property="og:description" content="Try its real screens in your browser before you install it.">
+<meta property="og:image" content="https://raw.githubusercontent.com/wasi-master/sleeve/main/docs/pictures/sleeve.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#e9e7e2">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23222'/><circle cx='16' cy='16' r='9' fill='%23eee'/><circle cx='16' cy='16' r='3' fill='%23222'/></svg>">
 <style>
@@ -20,8 +24,10 @@ h2 { font-size: .95rem; font-weight: 600; margin: 1.5rem 0 .35rem }
 .about ul { padding-left: 1.1rem; color: #55524c }
 .small { font-size: .88rem; color: #6a665f }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem }
-button { font: inherit; font-size: .92rem; min-height: 44px; padding: 0 1rem; border: 1px solid #1c1b19; border-radius: 8px; background: none; color: inherit; cursor: pointer }
-button:hover { background: #dedbd4 }
+button, .button { font: inherit; font-size: .92rem; min-height: 44px; padding: 0 1rem; border: 1px solid #1c1b19; border-radius: 8px; background: none; color: inherit; cursor: pointer }
+.button { display: inline-flex; align-items: center; text-decoration: none }
+button:hover, .button:hover { background: #dedbd4 }
+.solid, .solid:hover { background: #1c1b19; color: #f4f3ef }
 :focus-visible { outline: 3px solid #1c1b19; outline-offset: 3px }
 #note { min-height: 1.5em; margin-top: .6rem }
 
@@ -56,6 +62,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; user-sel
 <section class="about">
   <h1>Sleeve</h1>
   <p class="lead">A music player for jailbroken Kindles. These are its real screens, running in your browser.</p>
+  <div class="row"><a class="button solid" href="https://github.com/wasi-master/sleeve#install">Get Sleeve</a><a class="button" href="https://github.com/wasi-master/sleeve">Source on GitHub</a></div>
   <h2>Getting around</h2>
   <ul>
     <li>Tap to open, swipe sideways to turn a page.</li>

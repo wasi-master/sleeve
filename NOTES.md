@@ -32,7 +32,7 @@ MobileRead timed out during research, so claims sourced only from its search sni
 
 ## Architecture (proposed — historical)
 
-> Superseded: the built app differs in places (the GStreamer pipeline gains a `volume` element, the SQLite cache became a TSV file, FBInk was dropped). See "App status" below and, for the current shape, the Layout table in `README.md`.
+> Superseded: the built app differs in places (the GStreamer pipeline gains a `volume` element, the SQLite cache became a TSV file, FBInk was dropped). See "App status" below and, for the current shape, the table in `docs/building.md`.
 
 Two processes, so music survives the UI closing and the screen sleeping.
 
@@ -187,7 +187,7 @@ For people with no computer. `./build-helper-kindle.sh` makes `dist/helper-kindl
 
 ## Later additions not covered above (supplement)
 
-These landed after the dated sections above; `README.md` (Using it / Layout) is the current summary, and the code is the authority.
+These landed after the dated sections above; `docs/guide.md` and `docs/building.md` are the current summary, and the code is the authority.
 
 - **Media servers**: Jellyfin, Emby, Plex and Subsonic (Navidrome and friends) alongside Sleeve Helper (`src/remote.c`, `src/remote.h`): sign-in per type, catalogue sync into `remote/`, server playlists (read-only, with "Keep on this Kindle"), covers fetched from the server, and play reports back to Subsonic servers only. The older "Sleeve Helper" section above describes the helper type specifically; where it says a server type it means that type.
 - **Sound and playback settings**: five-band EQ with bass/treble shelves, balance and mono (`src/dsp.c`); ReplayGain levelling by track or album from tags read in `tags.c`; crossfade 0–12 s (skipped at other speeds, above). All are Settings rows (`src/settings.c`, `src/settings.h`) written to `settings.conf` and applied live via the daemon's `SETTINGS` command.
@@ -256,7 +256,7 @@ Processor time was small even then. Most of the floor is the cost of being awake
 
 **Helper on the Kindle.** It used 97% of one core for as long as it ran (108 mA in all). `sync.py` treated a sync as due until one succeeded, and with no account signed in none ever does, so the loop never waited. It now rests ten minutes after any try. `server/tests/test_sync_loop.py` covers it.
 
-Checked on the Kindle on 2026-12-13 with 0.6.0: the power button brought up the sleep screen, and powerd suspended the Kindle just under two minutes later. It slept for 881 seconds and the battery counter, which moves in steps of 1 mAh, did not change. That puts suspend below about 4 mA, and the current read 1 mA on waking. The wake came from an alarm and a `powerButton` set by script, after which Sleeve took over again and Amazon's screensaver was back in place. The player woke 27 times in 90 seconds when idle, where 0.5.0 did so about 34 times a second. Current with the screen awake stayed near 48 mA, so suspend is where the saving is. A first try at playback over Bluetooth read 181 mA, and 204 mA after pausing, because the helper on the Kindle was fetching the next songs (over half a core) and somebody was using the screen. A clean figure for playback is still missing, and so is the "no headphones" pause on the device.
+Checked on the Kindle on 2026-12-13 with 0.6.0: the power button brought up the sleep screen, and powerd suspended the Kindle just under two minutes later. It slept for 881 seconds and the battery counter, which moves in steps of 1 mAh, did not change. That puts suspend below about 4 mA, and the current read 1 mA on waking. The wake came from an alarm and a `powerButton` set by script, after which Sleeve took over again and Amazon's screensaver was back in place. The player woke 27 times in 90 seconds when idle, where 0.5.0 did so about 34 times a second. Current with the screen awake stayed near 48 mA, so suspend is where the saving is. A first try at playback over Bluetooth read 181 mA, and 204 mA after pausing, because the helper on the Kindle was fetching the next songs (over half a core) and somebody was using the screen. With 0.8.0, light off and nobody touching the screen, playing over Bluetooth drew 89 to 124 mA, about 104 on average (six 10-second samples). The same with the helper fetching a song on the Kindle drew about 153 mA for some 45 seconds. The player itself used about 1% of one core, so what is left is the Kindle being awake (about 50 mA) and Bluetooth audio. The "no headphones" pause has not been tried on the device.
 
 **Fetching ahead.** Each YouTube song costs the helper on the Kindle 35 to 60 seconds of CPU. `cfg.ahead` (2) and `cfg.ahead_charging` say how many songs past the current one `prefetch_thread` gets. A song played costs one fetch whatever the number, so a lower one only saves the songs nobody reaches; fetching on the charger is what saves battery. With more set for charging, the thread looks at the charger every five minutes while there is a queue and it has nothing to do.
 
@@ -296,4 +296,4 @@ The phone sign-in link stores its key in a cookie and redirects. That cookie was
 
 A `.kpkg` is a tar.gz with `manifest.json` at its root. KPM runs the old package's `uninstall.sh upgrade` before the new `install.sh upgrade`, so the first must do nothing. Format: https://kindlemodding.org/kindle-dev/kpm/creating-a-package.html
 
-Checked on the Kindle on 2026-12-13 with 0.8.0: installing over 0.6.0 with the tile's script and a zip on the drive (two seconds), an update from About, one sent to the upload page, a backup and its restore, text sizes, and closing back to the home screen. `ps w` there lists only its own session, so the "Sleeve is open" check had never worked; it uses `ps axw` now. Not tried: KPM itself, the KOReader plugin's install entry, and a download, since there is no release address.
+Checked on the Kindle on 2026-12-13 with 0.8.0: installing over 0.6.0 with the tile's script and a zip on the drive (two seconds), an update from About, one sent to the upload page, a backup and its restore, text sizes, and closing back to the home screen. `ps w` there lists only its own session, so the "Sleeve is open" check had never worked; it uses `ps axw` now. Not tried: KPM itself and the KOReader plugin's install entry.

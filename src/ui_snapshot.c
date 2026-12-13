@@ -84,7 +84,7 @@ int ui_snapshot(const char *out)
 
     /* new in 0.2 */
     depth_ = 0; push(V_LIBRARY, 0); tab_ = 4; snap(out, "library-folders");
-    push(V_FOLDER, folder_of(MUSIC_DIR "/Erik Satie")); snap(out, "folder");
+    { int f = folder_of(MUSIC_DIR "/Erik Satie"); push(V_FOLDER, f < 0 ? 0 : f); } snap(out, "folder");
     Hit h = { { 0 }, A_PLAY_SONG, 3, 1 };
     depth_ = 0; push(V_LIBRARY, 0); tab_ = 2;
     long_press(&h); snap(out, "sheet-song");
