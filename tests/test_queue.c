@@ -415,6 +415,57 @@ static void t_idle(void)
     usleep(80000);
     follows_order("next, then play");
 }
+/* What the headphone buttons do is a setting, and a press of play waits only
+ * when pressing it twice does something. */
+static void press(int code) { char ev[40]; snprintf(ev, sizeof ev, "BTavrcpCommand %d", code); bt_event(ev); }
+static void t_buttons(void)
+{
+    settings_reset();
+    load("a b c d", 0);
+    press(3); CHECK(!strcmp(now(), "b"), "next");
+    press(0); CHECK(state_ == ST_PAUSED && !play_due_, "play acts at once");
+    press(0); CHECK(state_ == ST_PLAYING, "and again");
+    cfg.button[0][HB_PLAY2] = HA_PREV;
+    cfg.button[0][HB_NEXT] = HA_QUIETER;
+    cfg.button[0][HB_PREV] = HA_BOOKMARK;
+    settings_save(); cfg.button[0][HB_NEXT] = 0; settings_load();
+    CHECK(cfg.button[0][HB_NEXT] == HA_QUIETER && cfg.button[1][HB_NEXT] == HA_SAME, "settings kept");
+    press(1); CHECK(state_ == ST_PLAYING && button_tick(now_ms()) < 1000, "waits for a second press");
+    pthread_mutex_lock(&M); pos_ = 0; pthread_mutex_unlock(&M);
+    press(1); CHECK(!strcmp(now(), "a") && !play_due_, "twice: previous, got %s", now());
+    press(1); button_tick(now_ms() + PLAY_TWICE_MS + 1);
+    CHECK(state_ == ST_PAUSED && !play_due_, "once: pauses");
+    vol_pct = 50; press(3); CHECK(vol_pct == 40, "quieter");
+    unlink(DATA_DIR "/bookmarks.tsv");
+    press(4);
+    char *d = NULL;
+    CHECK(!read_file(DATA_DIR "/bookmarks.tsv", &d, NULL) && strstr(d, q_[cur_]), "bookmarked");
+    free(d);
+    unlink(DATA_DIR "/bookmarks.tsv");
+    dur_ = 3000; cfg.button[1][HB_NEXT] = HA_FWD;
+    CHECK(button_action(HB_NEXT) == HA_FWD && button_action(HB_PREV) == HA_BOOKMARK, "long files have their own");
+    settings_reset();
+}
+/* How far ahead songs are fetched is a setting. */
+static void t_fetch_ahead(void)
+{
+    settings_reset();
+    load("a b c d e", 0);
+    pthread_mutex_lock(&M);
+    char *was = q_[3];
+    q_[3] = "srv:00000000/none";
+    char *w2 = fetch_next(cfg.ahead), *w3 = fetch_next(3), *w50 = fetch_next(50);
+    CHECK(cfg.ahead == 2 && !w2, "two ahead doesn't reach it");
+    CHECK(w3 && !strcmp(w3, q_[3]) && w50, "three ahead does");
+    cur_ = 3;
+    char *w0 = fetch_next(0);
+    CHECK(w0 != NULL, "the one that plays is always fetched");
+    state_ = ST_STOPPED;
+    CHECK(!fetch_next(50), "nothing while stopped");
+    cur_ = 0; q_[3] = was;
+    free(w0); free(w3); free(w50);
+    pthread_mutex_unlock(&M);
+}
 /* Nothing connected: no point in playing on. */
 static void t_alone(void)
 {
@@ -467,7 +518,7 @@ int main(int argc, char **argv)
         { "server songs", t_server }, { "no Wi-Fi", t_offline }, { "no gap on edits", t_no_gap }, { "edit while decoding ahead", t_ahead },
         { "edit while opening", t_edit_while_opening }, { "sleep at queue end", t_sleep_queue },
         { "headphone sounds", t_sounds }, { "bookmark", t_bookmark }, { "crossfade", t_crossfade }, { "full disk", t_full_disk },
-        { "idle costs nothing", t_idle }, { "no headphones", t_alone }, { "decoding far ahead", t_far },
+        { "idle costs nothing", t_idle }, { "no headphones", t_alone }, { "headphone buttons", t_buttons }, { "fetching ahead", t_fetch_ahead }, { "decoding far ahead", t_far },
     };
     mkdir_p(DATA_DIR);
     settings_load();

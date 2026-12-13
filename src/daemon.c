@@ -197,6 +197,9 @@ static void wait_ms(pthread_cond_t *c, double ms)
 
 /* Called without M. 1 when the queue wants more sound; otherwise it has slept
  * for as long as the queue allows, or until C is signalled. */
+static pthread_cond_t FC = PTHREAD_COND_INITIALIZER;   /* for prefetch_thread: the queue, the song or the state changed */
+static unsigned fetch_rev_;
+
 static int queue_wants(unsigned my_gen)
 {
     static int filling;
@@ -1205,6 +1208,8 @@ static void handle(char *line, char *out, size_t cap)
         settings_load();
         dsp_configure();
         connect_wake();
+        fetch_rev_++;   /* maybe more to fetch ahead */
+        pthread_cond_broadcast(&FC);
         levelling_dirty = 1;
         speed_dirty_ = 1;
         sound_for(bt_[0] ? bt_ : sound_dev_);   /* the UI may have saved just before the headphones changed */
@@ -1428,10 +1433,35 @@ static int listen_sock(void)
     return s;
 }
 
+static int charging(void)
+{
+#ifdef SLEEVE_HOST
+    return getenv("SLEEVE_CHARGING") != NULL;
+#else
+    char st[32] = "";
+    FILE *f = fopen("/sys/class/power_supply/bd71827_bat/status", "r");
+    if (f) { if (!fgets(st, sizeof st, f)) st[0] = 0; fclose(f); }
+    return !strncmp(st, "Charging", 8) || !strncmp(st, "Full", 4);
+#endif
+}
+
+/* Must hold M. The first server song or episode to fetch among the one that
+ * plays and the next `most`; NULL when they are all here. Free it. */
+static char *fetch_next(int most)
+{
+    int i = state_ == ST_STOPPED ? -1 : cur_;
+    for (int k = 0; k <= most && k < nq_ && i >= 0 && i < nq_; k++) {
+        char tmp[700];
+        if (!strncmp(q_[i], "srv:", 4) && !remote_cached(q_[i], tmp, sizeof tmp)) return xstrdup(q_[i]);
+        if (pod_is_path(q_[i]) && k > 0 && !pod_downloaded(q_[i], tmp, sizeof tmp)) return xstrdup(q_[i]);
+        i = next_index(i, 0);
+    }
+    return NULL;
+}
+
 /* Keeps the current and next server songs fetched so they play without a wait,
- * and prefetches upcoming podcast episodes in the queue. */
-static pthread_cond_t FC = PTHREAD_COND_INITIALIZER;   /* the queue, the song or the state changed */
-static unsigned fetch_rev_;
+ * and prefetches upcoming podcast episodes in the queue. How many is a setting:
+ * a song costs about a minute of hard work when the helper runs on the Kindle. */
 
 static void *prefetch_thread(void *arg)
 {
@@ -1439,21 +1469,17 @@ static void *prefetch_thread(void *arg)
     volatile int never = 0;
     int fetched = 0, fails = 0;
     while (!quit_) {
-        char *want = NULL;
+        int more = cfg.ahead_charging > cfg.ahead, plugged = more && charging();
         pthread_mutex_lock(&M);
-        int i = state_ == ST_STOPPED ? -1 : cur_;
         unsigned rev = fetch_rev_;
-        for (int k = 0; k < 3 && i >= 0 && i < nq_ && !want; k++) {
-            char tmp[700];
-            if (!strncmp(q_[i], "srv:", 4) && !remote_cached(q_[i], tmp, sizeof tmp)) want = xstrdup(q_[i]);
-            else if (pod_is_path(q_[i]) && k > 0 && !pod_downloaded(q_[i], tmp, sizeof tmp)) want = xstrdup(q_[i]);
-            i = next_index(i, 0);
-        }
+        char *want = fetch_next(plugged ? cfg.ahead_charging : cfg.ahead);
+        int watch = more && !plugged && state_ != ST_STOPPED;   /* nothing says when it gets plugged in */
         pthread_mutex_unlock(&M);
         if (!want) {
             if (fetched) { remote_cache_trim((long long)cfg.cache_gb << 30); fetched = 0; }   /* the cache limit is a setting */
             pthread_mutex_lock(&M);
-            while (!quit_ && rev == fetch_rev_) pthread_cond_wait(&FC, &M);
+            if (watch && !quit_ && rev == fetch_rev_) wait_ms(&FC, 300000);
+            else while (!quit_ && rev == fetch_rev_) pthread_cond_wait(&FC, &M);
             pthread_mutex_unlock(&M);
             continue;
         }
@@ -1479,6 +1505,7 @@ static void *prefetch_thread(void *arg)
  *                       so either one toggles
  *   BTavrcpCommand 2    stop
  *   BTavrcpCommand 3|4  next / previous
+ * What play, next and previous do is a setting (cfg.button).
  *   btavDisconnected    the headphones went (case, out of range, turned off)
  * Seen on FW 5.20.2 with some earbuds. */
 static pid_t btev_pid_ = -1;
@@ -1492,14 +1519,92 @@ static void bt_refresh_name(void)
     pthread_mutex_unlock(&M);
 }
 
+#define PLAY_TWICE_MS 600.0
+static double play_due_;   /* play was pressed once: what it does waits for a second press. Under M */
+
+static int button_action(int b)
+{
+    pthread_mutex_lock(&M);
+    const char *p = !spot_on_ && nq_ && cur_ >= 0 && cur_ < nq_ ? q_[cur_] : NULL;
+    int spoken = p && !is_stream_url(p) && (pod_is_path(p) || dur_ >= RESUME_MIN_DUR || speed_of(p) != 100);
+    int a = cfg.button[spoken][b];
+    if (a == HA_SAME) a = cfg.button[0][b];
+    pthread_mutex_unlock(&M);
+    return a;
+}
+
+/* Must hold M. Adds the place that plays to the UI's bookmarks (ui_marks.c). */
+static void bookmark_here(void)
+{
+    if (spot_on_ || state_ == ST_STOPPED || !nq_ || cur_ < 0 || cur_ >= nq_ || is_stream_url(q_[cur_])) return;
+    FILE *f = fopen(DATA_DIR "/bookmarks.tsv", "a");
+    if (!f) return;
+    fprintf(f, "%.1f\t%ld\t%s\t\n", pos_, (long)time(NULL), q_[cur_]);
+    if (fclose(f)) logmsg("couldn't write the bookmark");
+}
+
+static void button_run(int a)
+{
+    char line[40] = "", out[64];
+    pthread_mutex_lock(&M);
+    update_position();
+    double pos = spot_on_ ? spot_pos() : pos_, dur = spot_on_ ? sp_.dur : dur_;
+    switch (a) {
+    case HA_TOGGLE: strcpy(line, "TOGGLE"); break;
+    case HA_NEXT: strcpy(line, "NEXT"); break;
+    case HA_PREV: strcpy(line, "PREV"); break;
+    case HA_FWD:
+        if (dur > 0 && pos + cfg.pod_skip_fwd > dur - 1) strcpy(line, "NEXT");
+        else snprintf(line, sizeof line, "SEEK %.1f", pos + cfg.pod_skip_fwd);
+        break;
+    case HA_BACK: snprintf(line, sizeof line, "SEEK %.1f", MAX(0, pos - cfg.pod_skip_back)); break;
+    case HA_LOUDER: strcpy(line, "VOLUP"); break;
+    case HA_QUIETER: strcpy(line, "VOLDOWN"); break;
+    case HA_SHUFFLE: snprintf(line, sizeof line, "SHUFFLE %d", !(spot_on_ ? sp_.shuf : shuffle_)); break;
+    case HA_BOOKMARK: bookmark_here(); break;
+    case HA_SLEEP: strcpy(line, sleep_mode == SLEEP_OFF ? "SLEEP 30" : "SLEEP 0"); break;
+    }
+    if ((a == HA_FWD || a == HA_BACK) && state_ == ST_STOPPED) line[0] = 0;
+    pthread_mutex_unlock(&M);
+    logmsg("headphones: %s", line[0] ? line : a == HA_BOOKMARK ? "bookmark" : "nothing to do");
+    if (line[0]) handle(line, out, sizeof out);
+}
+
+static void button_press(int b)
+{
+    if (b != HB_PLAY) { button_run(button_action(b)); return; }
+    int twice = button_action(HB_PLAY2);
+    if (twice == HA_NONE) { button_run(button_action(HB_PLAY)); return; }   /* nothing to wait for */
+    pthread_mutex_lock(&M);
+    int second = play_due_ > 0;
+    play_due_ = second ? 0 : now_ms() + PLAY_TWICE_MS;
+    pthread_mutex_unlock(&M);
+    if (second) button_run(twice);
+    else kick();
+}
+
+/* From the main loop: one press it was. Returns how long to wait for a second, or a huge number. */
+static double button_tick(double now)
+{
+    pthread_mutex_lock(&M);
+    double left = play_due_ > 0 ? play_due_ - now : 1e9;
+    if (left <= 0) play_due_ = 0;
+    pthread_mutex_unlock(&M);
+    if (left > 0) return left;
+    button_run(button_action(HB_PLAY));
+    return 0;   /* look again at once: the state changed */
+}
+
 static void bt_event(const char *ev)
 {
     char out[64];
     int code;
     if (sscanf(ev, "BTavrcpCommand %d", &code) == 1) {
-        const char *cmd = code == 0 || code == 1 ? "TOGGLE" : code == 2 ? "PAUSE" : code == 3 ? "NEXT" : code == 4 ? "PREV" : NULL;
-        logmsg("headphones: button %d%s%s", code, cmd ? " -> " : " (ignored)", cmd ? cmd : "");
-        if (cmd) { char line[16]; snprintf(line, sizeof line, "%s", cmd); handle(line, out, sizeof out); }
+        logmsg("headphones: button %d", code);
+        if (code == 0 || code == 1) button_press(HB_PLAY);
+        else if (code == 3) button_press(HB_NEXT);
+        else if (code == 4) button_press(HB_PREV);
+        else if (code == 2) { char line[16] = "PAUSE"; handle(line, out, sizeof out); }
     } else if (!strncmp(ev, "btavDisconnected", 16)) {
         pthread_mutex_lock(&M);
         bt_set("", 1);
@@ -1642,7 +1747,7 @@ int daemon_main(int argc, char **argv)
         }
         bus_check();
 
-        double now = now_ms();
+        double now = now_ms(), press = button_tick(now);
         pthread_mutex_lock(&M);
         if (clients_ != nfds - FIX) { clients_ = nfds - FIX; pthread_cond_broadcast(&C); }
         update_position();
@@ -1719,6 +1824,7 @@ int daemon_main(int argc, char **argv)
         if (st == ST_PLAYING) due = fade_in < 11000 ? 250 : 1000;
         else if (!parked) due = quiet_since + PARK_MS - now + 50;
         if (save_at > 0) due = MIN(due, save_at - now + 10);
+        due = MIN(due, press);
         if (nfds == FIX) due = MIN(due, idle_since + IDLE_EXIT_MS - now + 50);
         wait = due >= 1e9 ? -1 : (int)MAX(due, 0);
     }

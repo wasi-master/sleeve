@@ -2,7 +2,8 @@
  * Included by ui.c.
  *
  * BOOKMARKS_FILE has one a line: seconds, when it was made, the file or
- * episode, and the name (empty when none was given). Only the UI writes it. */
+ * episode, and the name (empty when none was given). The player adds a line
+ * when a headphone button is set to bookmark. */
 
 #define BOOKMARKS_FILE DATA_DIR "/bookmarks.tsv"
 
@@ -49,6 +50,15 @@ static void marks_load(void)
 /* Puts the list on disk, then reads it back. skip leaves one out. */
 static int marks_save(int skip, const Mark *add)
 {
+    if (file_sig(BOOKMARKS_FILE) != marks_sig_) {   /* the player added one meanwhile: keep it */
+        Mark old = { 0 };
+        if (skip >= 0 && skip < nmarks_) old = (Mark){ marks_[skip].pos, marks_[skip].made, xstrdup(marks_[skip].path), NULL };
+        marks_load();
+        skip = -1;
+        for (int i = 0; i < nmarks_ && old.path; i++)
+            if (marks_[i].made == old.made && fabs(marks_[i].pos - old.pos) < 0.06 && !strcmp(marks_[i].path, old.path)) { skip = i; break; }
+        free(old.path);
+    }
     FILE *f = fopen(BOOKMARKS_FILE ".tmp", "w");
     if (!f) return -1;
     for (int i = 0; i <= nmarks_; i++) {

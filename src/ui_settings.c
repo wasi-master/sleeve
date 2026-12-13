@@ -4,12 +4,18 @@
 /* Settings                                                                */
 /* ===================================================================== */
 
-enum { PG_ROOT, PG_LIBRARY, PG_SOUND, PG_PLAYBACK, PG_DISPLAY, PG_ADD, PG_STORAGE, PG_SPOTIFY, PG_SCROBBLE, PG_BACKUP, PG_ABOUT, NPAGES,
+enum { PG_ROOT, PG_LIBRARY, PG_SOUND, PG_PLAYBACK, PG_DISPLAY, PG_ADD, PG_STORAGE, PG_SPOTIFY, PG_SCROBBLE, PG_BACKUP, PG_BUTTONS, PG_ABOUT, NPAGES,
        PG_SERVER = NPAGES, PG_SRV_OPTS };   /* one media server, and a helper's own settings */
 static const char *const page_names[NPAGES] = { "Settings", "Library", "Sound", "Playback", "Display", "Add music",
-                                                "Storage", "Spotify Connect", "Scrobbling", "Backup",
+                                                "Storage", "Spotify Connect", "Scrobbling", "Backup", "Headphone buttons",
                                                 "About & reset" };
 static const char *const text_names_[TEXT_SIZES] = { "Normal", "Large", "Larger", "Largest" };
+
+static const char *const button_names_[HB_N] = { "Play button", "Play button twice", "Next button", "Previous button" };
+static const char *const action_names_[HA_N] = { "Same as music", "Nothing", "Play or pause", "Next song", "Previous song", "Skip forward",
+                                                 "Skip back", "Louder", "Quieter", "Shuffle on or off", "Add a bookmark", "Sleep timer" };
+static void ic_skip_next_(cairo_t *cr, Icon ic) { ic_skip(cr, ic, 1); }
+static int button_edit_;   /* the row whose list is open: HB_N a context */
 
 typedef struct {
     int header; const char *label; char sub[160]; char value[64];
@@ -18,6 +24,16 @@ typedef struct {
     void (*icon)(cairo_t *, Icon);   /* settings home: a picture for each page; others get row_icon() */
 } SRow;
 static int srv_rows(int page, SRow *r);
+static int ahead_rows(SRow *r)
+{
+    SRow a = { .label = "Songs to get ahead", .id = SET_AHEAD }, c = { .label = "While charging", .id = SET_AHEAD_CHARGING };
+    if (cfg.ahead) snprintf(a.value, sizeof a.value, "%d", cfg.ahead); else snprintf(a.value, sizeof a.value, "None");
+    snprintf(a.sub, sizeof a.sub, "%s", cfg.ahead ? "So the next ones start at once" : "Songs may take a while to start");
+    if (cfg.ahead_charging > cfg.ahead) snprintf(c.value, sizeof c.value, "%d", cfg.ahead_charging); else snprintf(c.value, sizeof c.value, "The same");
+    snprintf(c.sub, sizeof c.sub, "Getting more now saves battery later");
+    r[0] = a; r[1] = c;
+    return 2;
+}
 static const char *srv_page_name(void);
 static IconFn srv_row_icon(int id);
 static enum Present srv_set(int id, int arg);
@@ -90,11 +106,12 @@ static int settings_rows(int page, SRow *r)
                                             "Crossfade, levelling, resuming, podcasts", "Theme, text size, status bar, sleep",
                                             "Wi-Fi upload, media servers", "Space used, caches, history, backup",
                                             "Play here from the Spotify app",
-                                            "ListenBrainz and Last.fm", 0, "Version, licences, start over" };
+                                            "ListenBrainz and Last.fm", 0, 0, "Version, licences, start over" };
         for (int pg = 1; pg < NPAGES; pg++) {
+            if (pg == PG_BUTTONS) continue;   /* a row of Playback */
             if (pg == PG_BACKUP) continue;   /* a row of Storage: the list fills one page */
             static void (*const icons[NPAGES])(cairo_t *, Icon) = { 0, ic_library, ic_sliders, ic_play_circle, ic_contrast,
-                                                                     ic_download, ic_storage, ic_spotify, ic_bars, 0, ic_info };
+                                                                     ic_download, ic_storage, ic_spotify, ic_bars, 0, 0, ic_info };
             SRow x = { .label = page_names[pg], .id = SET_PAGE, .arg = pg, .icon = icons[pg] };
             snprintf(x.sub, sizeof x.sub, "%s", subs[pg]);
             r[n++] = x;
@@ -176,6 +193,9 @@ static int settings_rows(int page, SRow *r)
         SRow rs = { .label = "Remember my place", .toggle = 1, .on = cfg.resume, .id = SET_RESUME };
         snprintf(rs.sub, sizeof rs.sub, "In long files and podcasts");
         r[n++] = rs;
+        SRow hb = { .label = "Headphone buttons", .id = SET_PAGE, .arg = PG_BUTTONS, .icon = ic_headphones };
+        snprintf(hb.sub, sizeof hb.sub, "Choose what each one does");
+        r[n++] = hb;
         r[n++] = (SRow){ .header = 1, .label = "PODCASTS" };
         SRow pa = { .label = "Download new episodes", .toggle = 1, .on = cfg.pod_autodl, .id = SET_POD_AUTODL };
         snprintf(pa.sub, sizeof pa.sub, "The latest of each show");
@@ -193,6 +213,19 @@ static int settings_rows(int page, SRow *r)
         SRow pf = { .label = "Skip forward", .id = SET_POD_FWD };
         snprintf(pf.value, sizeof pf.value, "%d s", cfg.pod_skip_fwd);
         r[n++] = pf;
+        return n;
+    }
+    if (page == PG_BUTTONS) {
+        for (int c = 0; c < 2; c++) {
+            r[n++] = (SRow){ .header = 1, .label = c ? "PODCASTS AND AUDIOBOOKS" : "MUSIC" };
+            for (int b = 0; b < HB_N; b++) {
+                SRow bt = { .label = button_names_[b], .id = SET_BUTTON, .arg = c * HB_N + b };
+                snprintf(bt.value, sizeof bt.value, "%s", action_names_[cfg.button[c][b]]);
+                if (!c && b == HB_PLAY2) snprintf(bt.sub, sizeof bt.sub, "%s", cfg.button[0][b] == HA_NONE ? "Off: one press acts at once"
+                                                                                                          : "One press now waits for a second");
+                r[n++] = bt;
+            }
+        }
         return n;
     }
     if (page == PG_SPOTIFY) {
@@ -316,6 +349,7 @@ static int settings_rows(int page, SRow *r)
         snprintf(cl.value, sizeof cl.value, "%d GB", cfg.cache_gb);
         snprintf(cl.sub, sizeof cl.sub, "Oldest songs go first");
         r[n++] = cl;
+        n += ahead_rows(r + n);
         SRow ar = { .label = "Album art", .id = SET_CLEAR_ART, .button = "Clear" };
         fmt_size(a, sizeof a, st_art_);
         snprintf(ar.sub, sizeof ar.sub, "%s", a);
@@ -508,7 +542,7 @@ static void draw_stepper(cairo_t *cr, double y, const SRow *r)
 }
 
 
-static void ic_skip_fwd(cairo_t *cr, Icon ic) { ic_skip(cr, ic, 1); }
+static void ic_skip_fwd(cairo_t *cr, Icon ic) { ic_skip(cr, ic, 0); }
 
 static IconFn tab_icon(int t)
 {
@@ -550,6 +584,12 @@ static IconFn row_icon(const SRow *r)
     case SET_CROSSFADE: return ic_crossfade;
     case SET_LEVEL: return ic_volume;
     case SET_RESUME: return ic_bookmark;
+    case SET_AHEAD: return ic_download;
+    case SET_AHEAD_CHARGING: return ic_power;
+    case SET_BUTTON: {
+        static const IconFn pics[HB_N] = { ic_play_circle, ic_pause, ic_skip_next_, ic_skip_fwd };
+        return pics[r->arg % HB_N];
+    }
     case SET_THEME: return ic_contrast;
     case SET_TEXT: return ic_text_size;
     case SET_STATUS_BAR: return ic_battery_row;
@@ -601,7 +641,7 @@ static IconFn row_icon(const SRow *r)
 static void draw_settings(cairo_t *cr)
 {
     int pg = TOP.id;
-    draw_back(cr, pg == PG_ROOT ? "Library" : pg == PG_SERVER ? "Servers" : pg == PG_SRV_OPTS ? "Server" : pg == PG_BACKUP && depth_ > 1 && stack_[depth_ - 2].v == V_SETTINGS && stack_[depth_ - 2].id == PG_STORAGE ? "Storage" : "Settings");
+    draw_back(cr, pg == PG_ROOT ? "Library" : pg == PG_SERVER ? "Servers" : pg == PG_SRV_OPTS ? "Server" : pg == PG_BACKUP && depth_ > 1 && stack_[depth_ - 2].v == V_SETTINGS && stack_[depth_ - 2].id == PG_STORAGE ? "Storage" : pg == PG_BUTTONS ? "Playback" : "Settings");
     gray(cr, 0);
     text(cr, &T_H1, PADX, 232, LEFT, CW, pg >= NPAGES ? srv_page_name() : page_names[pg]);
     SRow rows[40];
@@ -768,6 +808,30 @@ static void open_choice(int id)
         choice_add("Under 1 minute", 60, cfg.min_len);
         choice_add("Under 2 minutes", 120, cfg.min_len);
         break;
+    case SET_AHEAD: case SET_AHEAD_CHARGING: {
+        static const int less[] = { 0, 1, 2, 3, 5, 10 }, more[] = { 0, 10, 25, 50 };
+        int plug = id == SET_AHEAD_CHARGING;
+        sheet_open(SH_CHOICE, plug ? "While charging" : "Songs to get ahead", plug ? "How many songs to get ahead" : "From servers and podcasts in the queue");
+        for (int i = 0; i < (int)(plug ? ARRAY_LEN(more) : ARRAY_LEN(less)); i++) {
+            char l[40];
+            int v = plug ? more[i] : less[i];
+            if (v) snprintf(l, sizeof l, "%d", v); else snprintf(l, sizeof l, plug ? "The same" : "None: each one when it plays");
+            choice_add(l, v, !plug ? cfg.ahead : cfg.ahead_charging > cfg.ahead ? cfg.ahead_charging : 0);
+        }
+        break;
+    }
+    case SET_BUTTON: {
+        int c = button_edit_ / HB_N, b = button_edit_ % HB_N;
+        sheet_open(SH_CHOICE, button_names_[b], c ? "In podcasts, audiobooks and long files" : b == HB_PLAY2 ? "One press then takes half a second longer" : "In music");
+        for (int a = c ? HA_SAME : HA_NONE; a < HA_N; a++) {
+            char l[60];
+            if (a == HA_FWD || a == HA_BACK) snprintf(l, sizeof l, "%s %d seconds", action_names_[a], a == HA_FWD ? cfg.pod_skip_fwd : cfg.pod_skip_back);
+            else if (a == HA_SLEEP) snprintf(l, sizeof l, "Sleep timer, 30 minutes or off");
+            else snprintf(l, sizeof l, "%s", action_names_[a]);
+            choice_add(l, a, cfg.button[c][b]);
+        }
+        break;
+    }
     case SET_POD_BACK: case SET_POD_FWD: {
         sheet_open(SH_CHOICE, id == SET_POD_BACK ? "Skip back" : "Skip forward", "In podcast episodes");
         static const int v[] = { 5, 10, 15, 30, 45, 60 };
@@ -844,7 +908,10 @@ static enum Present choice_set(int id, int v)
     case SET_MINLEN: if (cfg.min_len != v) lib_dirty_ = 1; cfg.min_len = v; break;
     case SET_CACHE_GB: cfg.cache_gb = v; break;
     case SET_POD_BACK: cfg.pod_skip_back = v; break;
+    case SET_BUTTON: cfg.button[button_edit_ / HB_N][button_edit_ % HB_N] = v; break;
     case SET_POD_FWD: cfg.pod_skip_fwd = v; break;
+    case SET_AHEAD: cfg.ahead = v; break;
+    case SET_AHEAD_CHARGING: cfg.ahead_charging = v; break;
     case SET_SPOT_RATE: cfg.spotify_rate = v; break;
     case SET_POD_SPEED: cfg.pod_speed = v; break;
     case SET_PRESET: return preset_pick(v);
@@ -879,7 +946,9 @@ static enum Present settings_act(int v, int dir)
     }
     case SET_START_TAB: case SET_LEVEL: case SET_CROSSFADE: case SET_THEME: case SET_TIMEOUT: case SET_IDLE_SLEEP: case SET_PROGRESS:
     case SET_MINLEN: case SET_CACHE_GB: case SET_POD_BACK: case SET_POD_FWD: case SET_POD_SPEED: case SET_SPOT_RATE:
-    case SET_TEXT: case SET_PRESET: case SET_EQ_PRE: case SET_EQ_LOAD:
+    case SET_TEXT: case SET_PRESET: case SET_EQ_PRE: case SET_EQ_LOAD: case SET_BUTTON:
+    case SET_AHEAD: case SET_AHEAD_CHARGING:
+        if (id == SET_BUTTON) button_edit_ = arg;
         if (!dir) { open_choice(id); return P_UPDATE; }
         break;
     case SET_SPOTIFY: cfg.spotify = !cfg.spotify; break;

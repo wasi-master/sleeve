@@ -68,6 +68,9 @@ static int srv_rows(int page, SRow *r)
     int helper = sv->type == SRV_HELPER, here = local_helper_is(sv);
 
     if (page == PG_SRV_OPTS) {
+        r[n++] = (SRow){ .header = 1, .label = "GETTING SONGS AHEAD" };   /* this Kindle's own, for every server */
+        n += ahead_rows(r + n);
+        r[n++] = (SRow){ .header = 1, .label = "THE HELPER" };
         if (strcmp(srv_opts_key_, srv_key_)) {
             SRow w = { .label = srv_asked_ ? "Asking the helper\xe2\x80\xa6" : srv_opts_err_[0] ? srv_opts_err_ : "No answer" };
             if (!srv_asked_) { w.id = SET_SRV_RETRY; w.button = "Try again"; }
@@ -115,7 +118,7 @@ static int srv_rows(int page, SRow *r)
         }
         if (helper) {
             SRow op = { .label = "Helper settings", .id = SET_SRV_OPTS };
-            snprintf(op.sub, sizeof op.sub, "Search, suggestions, downloads");
+            snprintf(op.sub, sizeof op.sub, "Getting songs ahead, search, suggestions");
             r[n++] = op;
         }
         if (here) {

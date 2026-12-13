@@ -9,6 +9,10 @@ enum { TAB_ALBUMS, TAB_ARTISTS, TAB_SONGS, TAB_PLAYLISTS, TAB_FOLDERS, TAB_RECEN
        NTAB_KINDS };
 enum { RG_OFF, RG_TRACK, RG_ALBUM };
 enum { START_LIBRARY, START_NOW };
+/* Headphone buttons, and what one can do. settings.conf has the numbers: add at the end. */
+enum { HB_PLAY, HB_PLAY2, HB_NEXT, HB_PREV, HB_N };   /* HB_PLAY2: play pressed twice */
+enum { HA_SAME, HA_NONE, HA_TOGGLE, HA_NEXT, HA_PREV, HA_FWD, HA_BACK, HA_LOUDER, HA_QUIETER, HA_SHUFFLE, HA_BOOKMARK,
+       HA_SLEEP, HA_N };                               /* HA_SAME: as in music */
 
 typedef struct {
     unsigned tabs;        /* bit per TAB_*, which Library tabs show */
@@ -34,12 +38,16 @@ typedef struct {
     /* library and storage */
     int min_len;          /* skip files shorter than this many seconds */
     int cache_gb;         /* server song cache limit */
+    int ahead;            /* songs fetched from servers, and episodes downloaded, before their turn */
+    int ahead_charging;   /* the same while plugged in, when that is more */
     int lookup;           /* find missing covers and lyrics on the internet while playing */
     /* podcasts */
     int pod_autodl;       /* download the newest episode of each show */
     int pod_delete_played;/* episodes heard to the end leave the Kindle */
     int pod_speed;        /* percent, 100 = as recorded; audiobooks keep theirs in SPEED_FILE */
     int pod_skip_back, pod_skip_fwd;   /* seconds the Now Playing skip buttons jump */
+    /* what the buttons on the headphones do: HA_*, in music and in podcasts, books and long files */
+    int button[2][HB_N];
     /* Spotify Connect */
     int spotify;          /* show up as a speaker in the Spotify app */
     int spotify_rate;     /* kbit/s: 96, 160 or 320 */

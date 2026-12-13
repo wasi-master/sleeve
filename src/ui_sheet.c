@@ -16,7 +16,7 @@ enum SetId {
     SET_CLEAR_HISTORY, SET_RESET, SET_BAL_RESET, SET_STATUS_BAR,
     SET_POD_AUTODL, SET_POD_DELETE, SET_POD_BACK, SET_POD_FWD, SET_POD_SPEED, SET_CLEAR_PODS, SET_SCROB_PAUSE, SET_SCROB_LB_OFF,
     SET_SCROB_LFM_OFF, SET_SPOTIFY, SET_SPOT_RATE, SET_SPOT_FORGET, SET_PRESET, SET_OWN_SOUND, SET_LOOKUP, SET_FIND_COVERS,
-    SET_EQ_EDIT, SET_EQ_PRE, SET_EQ_LOAD, SET_BACKUP, SET_BACKUP_SIGNINS, SET_RESTORE, SET_UPDATE,
+    SET_EQ_EDIT, SET_EQ_PRE, SET_EQ_LOAD, SET_BACKUP, SET_BACKUP_SIGNINS, SET_RESTORE, SET_UPDATE, SET_BUTTON, SET_AHEAD, SET_AHEAD_CHARGING,
 };
 
 static IconFn row_icon_id(int id);
@@ -88,7 +88,8 @@ static void draw_sheet(cairo_t *cr)
     hit(0, 0, W, H, A_SHEET_CLOSE, 0, 0);
     int n = sheet_.n;
     double head = sheet_.sub[0] ? 150 : 112;
-    double h = head + n * SHEET_ROW + 40;
+    double row = MIN(SHEET_ROW, (H - head - 60) / MAX(n, 1));   /* a long list at large text: closer together */
+    double h = head + n * row + 40;
     double y0 = H - h;
     /* the page above gets a light screen so the sheet reads as on top */
     cairo_save(cr);
@@ -117,17 +118,17 @@ static void draw_sheet(cairo_t *cr)
     hit(W - PADX - 84, y0 + 4, 112, 108, A_SHEET_CLOSE, 0, 1);
     for (int i = 0; i < n; i++) {
         SheetItem *it = &sheet_.items[i];
-        double y = y0 + head + i * SHEET_ROW;
+        double y = y0 + head + i * row;
         gray(cr, 0xdd);
         cairo_rectangle(cr, PADX, y, CW, 2);
         cairo_fill(cr);
         gray(cr, 0);
         IconFn icf = sheet_icon(it);
         double lx = PADX;
-        if (icf) { icf(cr, (Icon){ PADX + 24, y + SHEET_ROW / 2.0, 46 }); lx += 76; }
-        text(cr, it->on ? &T_ROW_ON : &T_ROW, lx, y + 68, LEFT, CW - 80 - (lx - PADX), it->label);
-        if (it->on) { gray(cr, 0); cairo_arc(cr, W - PADX - 20, y + SHEET_ROW / 2.0, 12, 0, 2 * M_PI); cairo_fill(cr); }
-        hit(0, y + 2, W, SHEET_ROW - 2, A_SHEET, i, 1);
+        if (icf) { icf(cr, (Icon){ PADX + 24, y + row / 2, 46 }); lx += 76; }
+        text(cr, it->on ? &T_ROW_ON : &T_ROW, lx, y + row / 2 + 14, LEFT, CW - 80 - (lx - PADX), it->label);
+        if (it->on) { gray(cr, 0); cairo_arc(cr, W - PADX - 20, y + row / 2, 12, 0, 2 * M_PI); cairo_fill(cr); }
+        hit(0, y + 2, W, row - 2, A_SHEET, i, 1);
     }
 }
 

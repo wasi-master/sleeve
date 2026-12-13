@@ -29,6 +29,9 @@ static void defaults(void)
     cfg.status_bar = 0;
     cfg.screen_timeout = 0;
     cfg.idle_sleep = 5;
+    static const int button[HB_N] = { HA_TOGGLE, HA_NONE, HA_NEXT, HA_PREV };
+    memcpy(cfg.button[0], button, sizeof button);
+    memset(cfg.button[1], 0, sizeof cfg.button[1]);   /* HA_SAME */
     cfg.progress_rate = PROGRESS_SECOND;
     cfg.min_len = 0;
     cfg.cache_gb = 2;
@@ -37,6 +40,7 @@ static void defaults(void)
     cfg.pod_delete_played = 1;
     cfg.pod_speed = 100;
     cfg.pod_skip_back = 15;
+    cfg.ahead = cfg.ahead_charging = 2;
     cfg.pod_skip_fwd = 30;
     cfg.spotify = 0;   /* anyone on the Wi-Fi could play to the Kindle: off until asked for */
     cfg.spotify_rate = 160;
@@ -81,10 +85,20 @@ void settings_load(void)
         else if (!strcmp(line, "text_size")) cfg.text_size = clampi(v, 0, TEXT_SIZES - 1);
         else if (!strcmp(line, "status_bar")) cfg.status_bar = !!v;
         else if (!strcmp(line, "screen_timeout")) cfg.screen_timeout = clampi(v, 0, 60);
+        else if (!strcmp(line, "buttons")) {
+            char *p = eq + 1;
+            for (int i = 0; i < 2 * HB_N && *p >= '0' && *p <= '9'; i++) {
+                int a = (int)strtol(p, &p, 10);
+                if (a < HA_N && (a != HA_SAME || i >= HB_N)) cfg.button[i / HB_N][i % HB_N] = a;
+                if (*p == ',') p++;
+            }
+        }
         else if (!strcmp(line, "idle_sleep")) cfg.idle_sleep = clampi(v, 0, 60);
         else if (!strcmp(line, "progress_rate")) cfg.progress_rate = clampi(v, PROGRESS_SECOND, PROGRESS_TRACK);
         else if (!strcmp(line, "min_len")) cfg.min_len = clampi(v, 0, 600);
         else if (!strcmp(line, "cache_gb")) cfg.cache_gb = clampi(v, 1, 64);
+        else if (!strcmp(line, "ahead")) cfg.ahead = clampi(v, 0, 50);
+        else if (!strcmp(line, "ahead_charging")) cfg.ahead_charging = clampi(v, 0, 50);
         else if (!strcmp(line, "lookup")) cfg.lookup = !!v;
         else if (!strcmp(line, "tabs_known")) tabs_known = v;
         else if (!strcmp(line, "pod_autodl")) cfg.pod_autodl = !!v;
@@ -130,6 +144,9 @@ int settings_save(void)
             cfg.text_size > 0, cfg.text_size, cfg.screen_timeout, cfg.progress_rate, cfg.min_len, cfg.cache_gb, cfg.lookup);
     fprintf(f, "pod_autodl=%d\npod_delete_played=%d\npod_skip_back=%d\npod_skip_fwd=%d\npod_speed=%d\n", cfg.pod_autodl,
             cfg.pod_delete_played, cfg.pod_skip_back, cfg.pod_skip_fwd, cfg.pod_speed);
+    fprintf(f, "ahead=%d\nahead_charging=%d\n", cfg.ahead, cfg.ahead_charging);
+    fprintf(f, "buttons=");
+    for (int i = 0; i < 2 * HB_N; i++) fprintf(f, "%d%s", cfg.button[i / HB_N][i % HB_N], i < 2 * HB_N - 1 ? "," : "\n");
     fprintf(f, "spotify=%d\nspotify_rate=%d\n", cfg.spotify, cfg.spotify_rate);
     return commit_file(f, tmp, SETTINGS_FILE);
 }

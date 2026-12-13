@@ -182,11 +182,12 @@ int ui_snapshot(const char *out)
     open_upload(); snap(out, "upload"); pop(); pop();
     /* new in 0.4 */
     static const char *pgs[] = { 0, "set-library", "set-sound", "set-playback", "set-display", "set-add", "set-storage", "set-spotify", "set-scrobble",
-                                 "set-about" };
+                                 "set-backup", "set-buttons", "set-about" };
     depth_ = 0; push(V_LIBRARY, 0); push(V_SETTINGS, PG_ROOT); snap(out, "settings");
     cfg.bass = 4; cfg.band[3].gain = -20; cfg.balance = -3;
     for (int pg = 1; pg < NPAGES; pg++) { open_settings_page(pg); snap(out, pgs[pg]); pop(); }
     cfg.bass = cfg.band[3].gain = cfg.balance = 0;
+    open_settings_page(PG_BUTTONS); button_edit_ = HB_N + HB_NEXT; open_choice(SET_BUTTON); snap(out, "choice-button"); sheet_close(); pop();
     depth_ = 0; push(V_LIBRARY, 0); push(V_SETTINGS, PG_SOUND); push(V_EQ, 0); snap(out, "eq-flat");
     eq_import("Preamp: -6.1 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\nFilter 2: ON PK Fc 160 Hz Gain -3.1 dB Q 0.6\n"
               "Filter 3: ON PK Fc 910 Hz Gain 1.4 dB Q 1.80\nFilter 4: ON PK Fc 2100 Hz Gain -4.2 dB Q 2.1\n"
