@@ -149,7 +149,7 @@ static UploadStatus up_;
 int upload_start(int port, int with_code)
 {
     up_ = (UploadStatus){ .running = 1, .port = port };
-    if (wifi_) snprintf(up_.ip, sizeof up_.ip, "192.168.0.24");
+    if (wifi_) snprintf(up_.ip, sizeof up_.ip, "demo.kindle");
     if (with_code) snprintf(up_.code, sizeof up_.code, "%04d", rand() % 10000);
     return 0;
 }
@@ -171,3 +171,12 @@ faam_status faam_demuxer_get_metadata_entry(const faam_demuxer *d, uint32_t i, f
 double decode_duration(const char *path) { return 0; }
 int gethostname(char *n, size_t cap) { snprintf(n, cap, "kindle"); return 0; }
 char *inet_ntoa(struct in_addr a) { return "0.0.0.0"; }
+
+int web_statvfs(const char *p, struct statvfs *v)
+{
+    memset(v, 0, sizeof *v);
+    v->f_bsize = v->f_frsize = 4096;
+    v->f_blocks = 3400000;
+    v->f_bavail = v->f_bfree = 2300000;   /* 9 GB of 13 free */
+    return 0;
+}

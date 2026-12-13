@@ -237,6 +237,7 @@ unsigned char *web_backup(size_t *len)
 {
     free(bytes_);
     bytes_ = NULL;
+    settings_save();   /* there is no file until something is changed */
     if (backup_bytes(0, &bytes_, &nbytes_)) return NULL;
     *len = nbytes_;
     return bytes_;

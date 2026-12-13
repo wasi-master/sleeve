@@ -51,6 +51,11 @@ int execv(const char *p, char *const a[]);
 #define usleep(us) ((void)(us), 0)
 #define sleep(s) ((void)(s), 0)
 
+/* How full the drive is. */
+#include <sys/statvfs.h>
+int web_statvfs(const char *p, struct statvfs *v);
+#define statvfs(p, v) web_statvfs(p, v)
+
 /* The clock on the wall: wasi has no time zones. */
 struct tm *web_localtime_r(const time_t *t, struct tm *out);
 struct tm *web_localtime(const time_t *t);

@@ -18,4 +18,11 @@ done
 [ -n "$WEB_ONLY" ] && exit 0
 zig cc -target wasm32-wasi -O2 -mexec-model=reactor -s -o $O/sleeve.wasm $L -lwasi-emulated-signal -lwasi-emulated-process-clocks \
   -Wl,--export=malloc -Wl,--export=free -Wl,--export=web_start -Wl,--export=web_turn -Wl,--export=web_touch -Wl,--export=web_backup -Wl,--export=web_restore -Wl,-z,stack-size=1048576
-ls -la $O/sleeve.wasm
+[ -f $O/library.tar ] && [ ! web/make-library.py -nt $O/library.tar ] || python3 web/make-library.py $O/library.tar
+D=dist/web
+rm -rf $D
+mkdir -p $D/fonts
+cp $O/sleeve.wasm $O/library.tar web/index.html web/sleeve.js $D/
+cp assets/fonts/*.ttf assets/fonts/OFL-*.txt $D/fonts/
+touch $D/.nojekyll
+du -sh $D

@@ -96,13 +96,20 @@ int backup_bytes(int signins, unsigned char **out, size_t *len)
     int bad = 0;
     for (size_t i = 0; i < ARRAY_LEN(keep_); i++) {
         if (keep_[i].signin && !signins) continue;
+#ifdef SLEEVE_WEB   /* the demo's songs, shows and stations are made up: only how it's set up is worth taking along */
+        if (strcmp(keep_[i].name, "settings.conf") && strcmp(keep_[i].name, "sound.tsv") && strcmp(keep_[i].name, "sort.conf")) continue;
+#endif
         snprintf(path, sizeof path, "%s/%s", DATA_DIR, keep_[i].name);
         if (access(path, F_OK)) continue;
         if (read_file(path, &d, &n)) { bad = 1; continue; }
         zip_add(&z, keep_[i].name, d, n);
         free(d);
     }
+#ifdef SLEEVE_WEB
+    DIR *dir = NULL;
+#else
     DIR *dir = opendir(MUSIC_DIR "/Playlists");
+#endif
     for (struct dirent *e; dir && (e = readdir(dir));) {
         if (!list_name(e->d_name)) continue;
         snprintf(path, sizeof path, "%s/Playlists/%s", MUSIC_DIR, e->d_name);
