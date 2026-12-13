@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sleeve: try it in your browser</title>
+<meta name="description" content="A music player for jailbroken Kindles. Try its real screens here before you install it.">
+<meta property="og:title" content="Sleeve, a music player for jailbroken Kindles">
+<meta property="og:description" content="Try its real screens in your browser before you install it.">
+<meta property="og:image" content="https://raw.githubusercontent.com/wasi-master/sleeve/main/docs/pictures/sleeve.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#e9e7e2">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23222'/><circle cx='16' cy='16' r='9' fill='%23eee'/><circle cx='16' cy='16' r='3' fill='%23222'/></svg>">
+<style>
+@font-face { font-family: Fraunces; src: url(fonts/Fraunces-Display.ttf); font-display: swap }
+@font-face { font-family: Inter; src: url(fonts/Inter-Regular.ttf); font-display: swap }
+@font-face { font-family: Inter; font-weight: 600; src: url(fonts/Inter-SemiBold.ttf); font-display: swap }
+* { box-sizing: border-box; margin: 0 }
+html { background: #e9e7e2; color: #1c1b19; font: 16px/1.5 Inter, system-ui, sans-serif; -webkit-text-size-adjust: 100% }
+body { min-height: 100svh; display: grid; grid-template-columns: auto minmax(0, 22rem); gap: clamp(2rem, 6vw, 6rem); justify-content: center; align-items: center; padding: 2rem }
+h1 { font: 400 clamp(2.4rem, 4vw, 3.4rem)/1.05 Fraunces, Georgia, serif; letter-spacing: -.02em }
+.lead { margin: .9rem 0 1.6rem; color: #55524c }
+h2 { font-size: .95rem; font-weight: 600; margin: 1.5rem 0 .35rem }
+.about p + p { margin-top: .6rem }
+.about ul { padding-left: 1.1rem; color: #55524c }
+.small { font-size: .88rem; color: #6a665f }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem }
+button, .button { font: inherit; font-size: .92rem; min-height: 44px; padding: 0 1rem; border: 1px solid #1c1b19; border-radius: 8px; background: none; color: inherit; cursor: pointer }
+.button { display: inline-flex; align-items: center; text-decoration: none }
+button:hover, .button:hover { background: #dedbd4 }
+.solid, .solid:hover { background: #1c1b19; color: #f4f3ef }
+:focus-visible { outline: 3px solid #1c1b19; outline-offset: 3px }
+#note { min-height: 1.5em; margin-top: .6rem }
+
+/* The Kindle: sized by whichever runs out first, height or width. */
+.kindle { --w: min(calc((100svh - 4rem) * .70), 560px, 100vw - 4rem); width: var(--w); position: relative; background: #2a2a2b; border-radius: calc(var(--w) * .045); padding: calc(var(--w) * .052) calc(var(--w) * .052) calc(var(--w) * .115); box-shadow: 0 1px 0 #4a4a4c inset, 0 24px 60px -24px rgb(30 25 15 / .55) }
+.screen { position: relative; aspect-ratio: 1272 / 1696; background: #f4f3ef; border-radius: 3px; overflow: hidden }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+.glass { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply }
+#wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; text-align: center; padding: 10%; background: #f4f3ef; color: #1c1b19 }
+#wait[hidden] { display: none }
+.brand { position: absolute; inset: auto 0 0; height: calc(var(--w) * .115); display: flex; align-items: center; justify-content: center }
+#power { border: 0; min-height: 44px; color: #b9b7b2; font-size: .85rem }
+#power:hover { background: #3a3a3c }
+.brand :focus-visible { outline-color: #f4f3ef }
+
+@media (max-width: 820px) {
+  body { display: block; padding: 0 0 2.5rem }
+  .kindle { --w: min(100vw, calc((100svh - 3rem) * .75)); margin: 0 auto; border-radius: 0; padding: 0; box-shadow: none }
+  .screen { border-radius: 0 }
+  .brand { position: static; height: 48px }
+  .about { padding: 1.8rem 1.25rem 0; max-width: 34rem; margin: auto }
+}
+</style>
+<main class="kindle">
+  <div class="screen">
+    <canvas id="panel" width="1272" height="1696" role="application" aria-label="Sleeve on a Kindle. Click or tap it as you would the Kindle's screen."></canvas>
+    <div class="glass" id="glass"></div>
+    <div id="wait"><p id="waittext">Opening Sleeve…</p><button id="again" hidden>Open it again</button></div>
+  </div>
+  <div class="brand"><button id="power">Power button</button></div>
+</main>
+<section class="about">
+  <h1>Sleeve</h1>
+  <p class="lead">A music player for jailbroken Kindles. These are its real screens, running in your browser.</p>
+  <div class="row"><a class="button solid" href="https://github.com/wasi-master/sleeve#install">Get Sleeve</a><a class="button" href="https://github.com/wasi-master/sleeve">Source on GitHub</a></div>
+  <h2>Getting around</h2>
+  <ul>
+    <li>Tap to open, swipe sideways to turn a page.</li>
+    <li>Hold a song or an album for its menu.</li>
+    <li>Swipe down from the top for light, Wi-Fi and headphones.</li>
+    <li>Swipe in from a side edge to go back.</li>
+  </ul>
+  <h2>What differs from the Kindle</h2>
+  <p class="small">There is no sound, and nothing here goes online. The artists, shows and stations are made up. Changes are gone when you reload the page.</p>
+  <h2>Your settings</h2>
+  <p class="small">Set it up the way you like, save a backup, and restore it on your Kindle later under Settings, Storage, Backup. Only the settings go along, not the made-up music. A backup from your Kindle opens here too.</p>
+  <div class="row"><button id="save">Save a backup</button><button id="load">Open a backup</button><button id="reset">Start over</button></div>
+  <input type="file" id="file" accept=".zip" hidden>
+  <p class="small" id="note" role="status"></p>
+</section>
+<script type="module">
+import { Sleeve, W, H } from './sleeve.js';
+const $ = (id) => document.getElementById(id), panel = $('panel'), say = (t) => { $('note').textContent = t; };
+const cover = (text, again) => { $('wait').hidden = !text; $('waittext').textContent = text || ''; $('again').hidden = !again; };
+
+const app = new Sleeve(panel, {
+  // The front light: level 0 to 24, then warmer with amber.
+  light(level, amber) {
+    const l = 0.72 + 0.28 * Math.sqrt(Math.min(level, 24) / 24), a = Math.min(amber, 24) / 24;
+    $('glass').style.background = `rgb(${255 * l} ${255 * l * (1 - .07 * a)} ${255 * l * (1 - .3 * a)})`;
+  },
+  left() { cover('Sleeve is closed. On a Kindle you would be back at Home.', true); },
+});
+window.sleeve = app;   // for trying things in the console
+const fail = (e) => { console.error(e); cover("The demo couldn't start in this browser. A current Chrome, Firefox or Safari should run it."); };
+app.load().then(() => cover(''), fail);
+addEventListener('error', (e) => { if (e.error && /Sleeve stopped|RuntimeError/.test(String(e.error) + e.error.name)) { app.stop(); cover('The demo stopped working. Sorry.', true); } });
+
+const at = (e) => { const r = panel.getBoundingClientRect(); return [Math.min(Math.max((e.clientX - r.left) / r.width * W, 0), W - 1), Math.min(Math.max((e.clientY - r.top) / r.height * H, 0), H - 1)]; };
+let finger = null;
+panel.addEventListener('pointerdown', (e) => {
+  if (finger !== null || e.button) return;
+  finger = e.pointerId;
+  panel.setPointerCapture(finger);
+  app.touch(1, ...at(e));
+});
+panel.addEventListener('pointermove', (e) => { if (e.pointerId === finger) app.touch(2, ...at(e)); });
+for (const t of ['pointerup', 'pointercancel']) panel.addEventListener(t, (e) => { if (e.pointerId === finger) { finger = null; app.touch(3, ...at(e)); } });
+panel.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) app.turn(); });
+
+$('power').onclick = () => app.touch(4);
+$('again').onclick = () => { cover(''); app.start().catch(fail); };
+$('reset').onclick = () => { cover(''); app.reset().then(() => say('Back to how it was.'), fail); };
+$('save').onclick = () => {
+  const d = app.run && app.backup();
+  if (!d) return say("Couldn't make the backup.");
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([d], { type: 'application/zip' }));
+  a.download = 'Sleeve backup.zip';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  say('Saved. On the Kindle, put it in the folder “Sleeve backups” or send it from the Wi-Fi upload page.');
+};
+$('load').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  $('file').value = '';
+  if (!f || !app.run) return;
+  say(app.restore(new Uint8Array(await f.arrayBuffer())) || 'Restored.');
+};
+</script>
+</html>
