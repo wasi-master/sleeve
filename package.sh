@@ -47,7 +47,7 @@ cat > $P/kpm/manifest.json <<J
   "manifest_version": 2,
   "id": "sleeve",
   "name": "Sleeve",
-  "author": "Sleeve",
+  "author": "Wasi Master",
   "description": "A music player for e-ink Kindles",
   "version": [$(echo "$VER" | tr . ,)],
   "dependencies": [],

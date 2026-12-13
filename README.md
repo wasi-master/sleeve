@@ -70,11 +70,19 @@ Unzip [`Sleeve-KOReader-plugin.zip`](https://github.com/wasi-master/sleeve/relea
 </details>
 
 <details>
-<summary><b>KPM package</b>: for people who run a KPM repository</summary>
+<summary><b>With KPM</b>, the KindleModding package manager</summary>
 
 <br>
 
-Each release has a `sleeve_<version>_kindlehf.kpkg`. KPM installs from repositories, and Sleeve isn't in one yet, so add the package to your own with `kpm-helper.py` and then run `kpm install sleeve`.
+In kterm or over SSH, add [my repository](https://github.com/wasi-master/kpm-repo) once and install:
+
+```sh
+kpm add-repo https://wasi-master.github.io/kpm-repo/manifest.json
+kpm update
+kpm install sleeve
+```
+
+`kpm update` and `kpm upgrade` bring later versions. Close Sleeve first.
 
 </details>
 
