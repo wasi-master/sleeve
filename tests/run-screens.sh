@@ -1,5 +1,5 @@
 #!/bin/sh
-# The tag editor, the equalizer and the text sizes, used through the real screens on songs
+# The tag editor, the equalizer, the text sizes and the Backup page, used through the real screens on songs
 # made here. Needs ffmpeg, what build-host.sh needs, and one run of it first.
 set -e
 cd "$(dirname "$0")/.."
@@ -10,7 +10,7 @@ cc -O1 -g -std=gnu11 -w -fsanitize=address,undefined -DSLEEVE_HOST -D_GNU_SOURCE
   -I$B/include/cairo -I$B/include/freetype2 -I$B/include/harfbuzz -Ibuild/inc -Ithird_party/cjson -Ithird_party/curl/include \
   -Ithird_party/faac/include -Ithird_party/opusfile/include -Ithird_party/opus/include -Ithird_party/ogg/include -I$B/include -Isrc \
   -o "$T/t" tests/test_screens.c src/util.c src/gfx.c src/tags.c src/library.c src/settings.c src/eq.c src/plays.c src/sound.c src/lookup.c \
-  src/upload.c src/remote.c src/qr.c src/stream.c src/podcast.c src/radio.c src/scrobble.c src/phone.c src/host_stubs.c \
+  src/backup.c src/upload.c src/remote.c src/qr.c src/stream.c src/podcast.c src/radio.c src/scrobble.c src/phone.c src/host_stubs.c \
   src/art.c build/host/cJSON.o build/host/decode.o build/host/mp4dec.o build/host/libcodecs.a build/host/libfaam.a \
   build/host/libfaad3.a -L$B/lib -lcairo -lfreetype -lharfbuzz -lm -lpthread 2>&1 | grep -v "^ld: warning" || true
 M="$T/music/Some Band/First Album"

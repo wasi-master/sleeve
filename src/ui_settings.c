@@ -4,10 +4,10 @@
 /* Settings                                                                */
 /* ===================================================================== */
 
-enum { PG_ROOT, PG_LIBRARY, PG_SOUND, PG_PLAYBACK, PG_DISPLAY, PG_ADD, PG_STORAGE, PG_SPOTIFY, PG_SCROBBLE, PG_ABOUT, NPAGES,
+enum { PG_ROOT, PG_LIBRARY, PG_SOUND, PG_PLAYBACK, PG_DISPLAY, PG_ADD, PG_STORAGE, PG_SPOTIFY, PG_SCROBBLE, PG_BACKUP, PG_ABOUT, NPAGES,
        PG_SERVER = NPAGES, PG_SRV_OPTS };   /* one media server, and a helper's own settings */
 static const char *const page_names[NPAGES] = { "Settings", "Library", "Sound", "Playback", "Display", "Add music",
-                                                "Storage", "Spotify Connect", "Scrobbling",
+                                                "Storage", "Spotify Connect", "Scrobbling", "Backup",
                                                 "About & reset" };
 static const char *const text_names_[TEXT_SIZES] = { "Normal", "Large", "Larger", "Largest" };
 
@@ -28,6 +28,24 @@ static int srv_named(void);
 static long long st_music_, st_free_, st_cache_, st_art_, st_pods_;   /* Storage page sizes, measured on opening it */
 static int confirm_id_;
 static double confirm_at_;
+
+/* Backups (backup.c), read when their page opens. */
+#define BACKUPS_SHOWN 20
+static int tags_busy(void);
+static Backup backups_[BACKUPS_SHOWN];
+static int nbackups_, backup_signins_;
+static void backups_reload(void) { nbackups_ = backup_list(backups_, BACKUPS_SHOWN); }
+static const char *backup_label(int i)
+{
+    static char l[BACKUPS_SHOWN][80];
+    char when[48] = "";
+    time_t t = backups_[i].made;
+    struct tm tm;
+    if (t && localtime_r(&t, &tm)) strftime(when, sizeof when, "%d %B %Y, %H:%M", &tm);
+    int was = !strncmp(backups_[i].name, "Before restoring", 16);
+    snprintf(l[i], sizeof l[i], "%s%s", was ? "Before restoring, " : "", when[0] == '0' ? when + 1 : when);
+    return l[i];
+}
 
 static long long du(const char *dir)
 {
@@ -70,12 +88,13 @@ static int settings_rows(int page, SRow *r)
     if (page == PG_ROOT) {
         static const char *subs[NPAGES] = { 0, "Tabs, covers, scanning", "Equalizer, presets, balance, mono, headphones",
                                             "Crossfade, levelling, resuming, podcasts", "Theme, text size, status bar, sleep",
-                                            "Wi-Fi upload, media servers", "Space used, caches, history",
+                                            "Wi-Fi upload, media servers", "Space used, caches, history, backup",
                                             "Play here from the Spotify app",
-                                            "ListenBrainz and Last.fm", "Version, licences, start over" };
+                                            "ListenBrainz and Last.fm", 0, "Version, licences, start over" };
         for (int pg = 1; pg < NPAGES; pg++) {
+            if (pg == PG_BACKUP) continue;   /* a row of Storage: the list fills one page */
             static void (*const icons[NPAGES])(cairo_t *, Icon) = { 0, ic_library, ic_sliders, ic_play_circle, ic_contrast,
-                                                                     ic_download, ic_storage, ic_spotify, ic_bars, ic_info };
+                                                                     ic_download, ic_storage, ic_spotify, ic_bars, 0, ic_info };
             SRow x = { .label = page_names[pg], .id = SET_PAGE, .arg = pg, .icon = icons[pg] };
             snprintf(x.sub, sizeof x.sub, "%s", subs[pg]);
             r[n++] = x;
@@ -305,10 +324,33 @@ static int settings_rows(int page, SRow *r)
         fmt_size(a, sizeof a, st_pods_);
         snprintf(pe.sub, sizeof pe.sub, "%s downloaded", a);
         r[n++] = pe;
-        r[n++] = (SRow){ .header = 1, .label = "HISTORY" };
+        r[n++] = (SRow){ .header = 1, .label = "HISTORY AND BACKUP" };
         SRow hi = { .label = "Playback history", .id = SET_CLEAR_HISTORY, .button = "Clear" };
         snprintf(hi.sub, sizeof hi.sub, "Play counts and places in books");
         r[n++] = hi;
+        SRow bk = { .label = "Backup", .id = SET_PAGE, .arg = PG_BACKUP, .icon = ic_doc };
+        snprintf(bk.sub, sizeof bk.sub, "Keep your settings, or bring them back");
+        r[n++] = bk;
+        return n;
+    }
+    if (page == PG_BACKUP) {
+        SRow mk = { .label = "Back up now", .id = SET_BACKUP, .button = "Back up" };
+        snprintf(mk.sub, sizeof mk.sub, "Settings, favourites, playlists, history, podcasts");
+        r[n++] = mk;
+        SRow si = { .label = "Include sign-ins", .toggle = 1, .on = backup_signins_, .id = SET_BACKUP_SIGNINS };
+        snprintf(si.sub, sizeof si.sub, "Server passwords, readable by anyone with the file");
+        r[n++] = si;
+        r[n++] = (SRow){ .header = 1, .label = "RESTORE" };
+        for (int i = 0; i < nbackups_; i++) {
+            SRow b1 = { .id = SET_RESTORE, .arg = i, .button = "Restore" };
+            b1.label = backup_label(i);
+            fmt_size(a, sizeof a, backups_[i].size);
+            snprintf(b1.sub, sizeof b1.sub, "%s%s", a, backups_[i].signins ? ", with sign-ins" : "");
+            r[n++] = b1;
+        }
+        SRow wh = { .label = nbackups_ ? "Where they are" : "No backups yet" };
+        snprintf(wh.sub, sizeof wh.sub, "Sleeve backups folder, or the Wi-Fi upload page");
+        r[n++] = wh;
         return n;
     }
     SRow ab = { .label = "Sleeve " SLEEVE_VERSION };
@@ -513,6 +555,9 @@ static IconFn row_icon(const SRow *r)
     case SET_CLEAR_ART: return ic_image;
     case SET_CLEAR_HISTORY: return ic_clock;
     case SET_RESET: return ic_refresh;
+    case SET_BACKUP: return ic_download;
+    case SET_BACKUP_SIGNINS: return ic_lock;
+    case SET_RESTORE: return ic_doc;
     case SET_POD_AUTODL: return ic_download;
     case SET_POD_DELETE: return ic_trash;
     case SET_POD_SPEED: return ic_speed;
@@ -536,6 +581,7 @@ static IconFn row_icon(const SRow *r)
         if (!strcmp(r->label, "When it shows up")) return ic_clock;
         if (!strcmp(r->label, "Music folder")) return ic_folder;
         if (!strcmp(r->label, "Licences")) return ic_doc;
+        if (!strcmp(r->label, "Where they are") || !strcmp(r->label, "No backups yet")) return ic_folder;
         if (!strncmp(r->label, "Sleeve", 6)) return ic_info;
         return NULL;
     }
@@ -546,7 +592,7 @@ static IconFn row_icon(const SRow *r)
 static void draw_settings(cairo_t *cr)
 {
     int pg = TOP.id;
-    draw_back(cr, pg == PG_ROOT ? "Library" : pg == PG_SERVER ? "Servers" : pg == PG_SRV_OPTS ? "Server" : "Settings");
+    draw_back(cr, pg == PG_ROOT ? "Library" : pg == PG_SERVER ? "Servers" : pg == PG_SRV_OPTS ? "Server" : pg == PG_BACKUP && depth_ > 1 && stack_[depth_ - 2].v == V_SETTINGS && stack_[depth_ - 2].id == PG_STORAGE ? "Storage" : "Settings");
     gray(cr, 0);
     text(cr, &T_H1, PADX, 232, LEFT, CW, pg >= NPAGES ? srv_page_name() : page_names[pg]);
     SRow rows[40];
@@ -616,6 +662,7 @@ static void draw_settings(cairo_t *cr)
 static void open_settings_page(int pg)
 {
     if (pg == PG_STORAGE) measure_storage();
+    if (pg == PG_BACKUP) backups_reload();
     push(V_SETTINGS, pg);
 }
 
@@ -900,6 +947,26 @@ static enum Present settings_act(int v, int dir)
         ipcf("SETTINGS");   /* the player rereads its saved places */
         toast("History cleared");
         return P_UPDATE;
+    case SET_BACKUP: {
+        char name[160];
+        if (backup_make("Sleeve", backup_signins_, name, sizeof name)) toast("Couldn't back up. Is the Kindle full?");
+        else toast("Backed up");
+        backups_reload();
+        return P_UPDATE;
+    }
+    case SET_BACKUP_SIGNINS: backup_signins_ = !backup_signins_; return P_UPDATE;
+    case SET_RESTORE: {
+        static int picked = -1;   /* a second tap on another one asks again */
+        if (arg != picked) confirm_id_ = 0;
+        picked = arg;
+        if (arg >= nbackups_ || !confirmed(id, "put this backup back")) return P_UPDATE;
+        if (tags_busy()) { toast("Wait for the tags to be saved"); return P_UPDATE; }
+        player_quit();   /* it would write its own files over these */
+        const char *err = backup_restore(backups_[arg].name);
+        if (err) { toast("%s", err); backups_reload(); return P_UPDATE; }
+        restart_ = quit_ = 1;   /* everything is read again from the start */
+        return P_UPDATE;
+    }
     case SET_RESET:
         if (!confirmed(id, "reset every setting")) return P_UPDATE;
         settings_reset();

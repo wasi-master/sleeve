@@ -317,6 +317,11 @@ int ui_snapshot(const char *out)
     snprintf(S.salbum, sizeof S.salbum, "Sample Album"); snprintf(S.lname, sizeof S.lname, "Phone");
     snprintf(S.suser, sizeof S.suser, "listener");
     depth_ = 0; push(V_LIBRARY, 0); tab_ = TAB_ALBUMS; snap(out, "library-spotify"); push(V_NOW, 0); snap(out, "now-spotify");
+    open_settings_page(PG_BACKUP); nbackups_ = 0;
+    backups_[nbackups_++] = (Backup){ .name = "Sleeve", .size = 48200, .made = 1796500000, .signins = 1 };
+    backups_[nbackups_++] = (Backup){ .name = "Before restoring", .size = 41800, .made = 1795600000 };
+    snap(out, "set-backup"); nbackups_ = 0; pop();
+    open_settings_page(PG_ROOT); snap(out, "set-root-2"); pop();
     cfg.spotify = 1; open_settings_page(PG_SPOTIFY); snap(out, "set-spotify-on"); cfg.spotify = 0;
     return 0;
 }

@@ -17,7 +17,7 @@ cc $FL -w -c src/decode.c -o build/host/decode.o
 cc $FL -w -c src/mp4dec.c -o build/host/mp4dec.o
 cc $FL -w -c src/art.c -o build/host/art.o
 cc $FL -w -c third_party/cjson/cJSON.c -o build/host/cJSON.o
-cc $FL -Wall -Wno-unused-parameter -o build/host/sleeve src/main.c src/util.c src/gfx.c src/tags.c src/library.c src/settings.c src/eq.c src/plays.c src/sound.c src/lookup.c src/upload.c src/remote.c src/qr.c src/stream.c src/podcast.c src/radio.c src/scrobble.c src/phone.c \
+cc $FL -Wall -Wno-unused-parameter -o build/host/sleeve src/main.c src/util.c src/gfx.c src/tags.c src/library.c src/settings.c src/eq.c src/plays.c src/sound.c src/lookup.c src/backup.c src/upload.c src/remote.c src/qr.c src/stream.c src/podcast.c src/radio.c src/scrobble.c src/phone.c \
   src/ui.c src/host_stubs.c build/host/cJSON.o build/host/decode.o build/host/mp4dec.o build/host/art.o \
   build/host/libcodecs.a build/host/libfaam.a build/host/libfaad3.a \
   -L$B/lib -lcairo -lfreetype -lharfbuzz -lm -lpthread

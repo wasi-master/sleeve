@@ -875,6 +875,17 @@ static void open_upload(void)
     push(V_UPLOAD, 0);
 }
 
+/* A backup came from the phone: show it, with Restore beside it. */
+static int backup_arrived(void)
+{
+    if (!upload_take_backup()) return 0;
+    pop();
+    if (TOP.v != V_SETTINGS || TOP.id != PG_BACKUP) open_settings_page(PG_BACKUP);
+    else backups_reload();
+    toast("Backup added. Tap Restore to use it");
+    return 1;
+}
+
 static void draw_upload(cairo_t *cr)
 {
     UploadStatus u;

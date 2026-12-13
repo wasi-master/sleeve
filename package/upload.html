@@ -108,6 +108,11 @@
     <div id="lfmwait" class="hidden"><p class="note">Allow access on the Last.fm page that just opened, then come back here.</p><div class="row"><button id="lfmdone" class="primary">I've allowed it</button></div></div>
     <div id="lfmon" class="row hidden"><span class="who" id="lfmuser"></span><button id="lfmoff">Disconnect</button></div>
     <p id="scrmsg" class="note"></p>
+
+    <h1 style="margin-top:64px">Backup</h1>
+    <p class="sub">Save your settings, favourites, playlists, history, podcasts and stations as one file. Sign-ins stay on the Kindle. To bring a backup back, choose its file here and then tap Restore on the Kindle (Settings, Storage, Backup).</p>
+    <div class="row"><button id="baksave" class="primary">Save a backup</button><label class="btn" for="bakfile">Choose a backup</label><input id="bakfile" type="file" accept=".zip,application/zip"></div>
+    <p id="bakmsg" class="note"></p>
   </section>
 </main>
 <script>
@@ -241,7 +246,7 @@ async function call(method, path, body) {
     throw new Error(m || 'Something went wrong');
   }
 }
-function busy(el, on) { el.classList.toggle('busy', on); }
+function wait(el, on) { el.classList.toggle('busy', on); }
 async function listen() {
   let j;
   try { j = await call('GET', 'listen'); } catch (e) { return; }
@@ -282,10 +287,10 @@ $('podform').onsubmit = async (e) => {
   e.preventDefault();
   const url = $('podurl').value.trim();
   if (!url) return;
-  busy($('podform'), true); $('podmsg').textContent = 'Reading the feed…';
+  wait($('podform'), true); $('podmsg').textContent = 'Reading the feed…';
   try { const j = await call('POST', 'podcast', url); $('podmsg').textContent = 'Subscribed to ' + (j.title || 'it') + '.'; $('podurl').value = ''; }
   catch (err) { $('podmsg').textContent = err.message; }
-  busy($('podform'), false); listen();
+  wait($('podform'), false); listen();
 };
 $('opml').onchange = async (e) => {
   const f = e.target.files[0];
@@ -308,10 +313,10 @@ $('radform').onsubmit = async (e) => {
 };
 $('lbform').onsubmit = async (e) => {
   e.preventDefault();
-  busy($('lbform'), true);
+  wait($('lbform'), true);
   try { await call('POST', 'lb', $('lbtoken').value.trim()); $('lbtoken').value = ''; $('scrmsg').textContent = ''; }
   catch (err) { $('scrmsg').textContent = err.message; }
-  busy($('lbform'), false); listen();
+  wait($('lbform'), false); listen();
 };
 $('lboff').onclick = async () => { await call('POST', 'lb/off'); listen(); };
 $('lfmoff').onclick = async () => { await call('POST', 'lastfm/off'); listen(); };
@@ -328,6 +333,25 @@ $('lfmdone').onclick = async () => {
   try { await call('POST', 'lastfm/finish'); $('lfmwait').classList.add('hidden'); $('scrmsg').textContent = ''; }
   catch (err) { $('scrmsg').textContent = err.message; }
   listen();
+};
+$('baksave').onclick = async () => {
+  try {
+    const r = await fetch('/api/backup', { headers: { 'X-Sleeve-Code': code } });
+    if (!r.ok) throw new Error(await r.text());
+    const a = document.createElement('a'), d = new Date(), two = (n) => String(n).padStart(2, '0');
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = 'Sleeve ' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + '.zip';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $('bakmsg').textContent = 'Saved as ' + a.download + '.';
+  } catch (e) { $('bakmsg').textContent = e.message; }
+};
+$('bakfile').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { await api('POST', 'backup', f); $('bakmsg').textContent = 'It is on the Kindle now. Tap Restore there to use it.'; }
+  catch (x) { $('bakmsg').textContent = x.text; }
 };
 const _refresh = refresh;
 refresh = async function () { await _refresh(); listen(); };

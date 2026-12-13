@@ -8,6 +8,7 @@
 #include "common.h"
 #include "upload.h"
 #include "phone.h"
+#include "backup.h"
 
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -35,6 +36,7 @@ static pthread_mutex_t mu_ = PTHREAD_MUTEX_INITIALIZER;
 static int lsock_ = -1, port_, stop_;
 static char code_[8];
 static UploadStatus st_;
+static int got_backup_;
 
 static void set_current(const char *name, long long done, long long total)
 {
@@ -330,8 +332,14 @@ static void serve(int fd)
     } else if (!strcmp(method, "DELETE") && !strncmp(target, "/api/f/", 7)) {
         url_decode(target + 7);
         api_delete(fd, target + 7);
-    } else if (!strncmp(target, "/api/", 5) && clen <= (4 << 20)) {
-        /* podcasts, radio, scrobbling: small bodies, read whole */
+    } else if (!strcmp(method, "GET") && !strcmp(target, "/api/backup")) {
+        unsigned char *z;   /* without sign-ins: this goes over plain http */
+        size_t n;
+        if (backup_bytes(0, &z, &n)) { reply_text(fd, 500, "Couldn't make the backup"); return; }
+        reply(fd, 200, "application/zip", (char *)z, n);
+        free(z);
+    } else if (!strncmp(target, "/api/", 5) && clen <= (strcmp(target, "/api/backup") ? 4 << 20 : BACKUP_MAX)) {
+        /* podcasts, radio, scrobbling, a backup: small bodies, read whole */
         size_t blen = clen > 0 ? (size_t)clen : 0, got = 0;
         char *body = xmalloc(blen + 1);
         while (got < blen) {
@@ -341,6 +349,17 @@ static void serve(int fd)
         }
         body[got] = 0;
         url_decode(target + 5);
+        if (!strcmp(method, "POST") && !strcmp(target + 5, "backup")) {
+            char name[160];
+            const char *err = got < blen ? "The upload stopped part way" : backup_keep((unsigned char *)body, got, name, sizeof name);
+            free(body);
+            if (err) { reply_text(fd, 422, err); return; }
+            reply_text(fd, 200, "Saved");
+            pthread_mutex_lock(&mu_);
+            got_backup_ = 1;
+            pthread_mutex_unlock(&mu_);
+            return;
+        }
         char *out = NULL;
         int st = phone_api(method, target + 5, body, got, &out);
         free(body);
@@ -431,6 +450,15 @@ void upload_stop(void)
     st_.running = 0;
     pthread_mutex_unlock(&mu_);
     logmsg("upload: stopped");
+}
+
+int upload_take_backup(void)
+{
+    pthread_mutex_lock(&mu_);
+    int g = got_backup_;
+    got_backup_ = 0;
+    pthread_mutex_unlock(&mu_);
+    return g;
 }
 
 int upload_take_changed(void)

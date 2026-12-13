@@ -9,6 +9,7 @@
 #include "radio.h"
 #include "scrobble.h"
 #include "stream.h"
+#include "backup.h"
 #include <signal.h>
 #include <math.h>
 #include <stdlib.h>
@@ -471,6 +472,28 @@ static int listen_main(int argc, char **argv)
     return 2;
 }
 
+/* sleeve backup [signins] | sleeve restore <file name in the backups folder> */
+static int backup_main(int argc, char **argv)
+{
+    if (!strcmp(argv[1], "backup")) {
+        char name[160];
+        if (backup_make("Sleeve", argc > 2 && !strcmp(argv[2], "signins"), name, sizeof name)) { fprintf(stderr, "couldn't back up\n"); return 1; }
+        printf("%s/%s\n", BACKUP_DIR, name);
+        return 0;
+    }
+    if (argc < 3) {
+        Backup b[50];
+        int n = backup_list(b, 50);
+        for (int i = 0; i < n; i++) printf("%s\n", b[i].name);
+        return n ? 0 : 1;
+    }
+    int s = try_connect();
+    if (s >= 0) { close(s); fprintf(stderr, "stop the player first: sleeve ctl QUIT\n"); return 1; }
+    const char *err = backup_restore(argv[2]);
+    if (err) fprintf(stderr, "%s\n", err);
+    return err != NULL;
+}
+
 int main(int argc, char **argv)
 {
     const char *mode = argc > 1 ? argv[1] : "ui";
@@ -480,6 +503,7 @@ int main(int argc, char **argv)
     if (!strcmp(mode, "probe") && argc > 2) return probe_main(argv[2]);
     if (!strcmp(mode, "tag") && argc > 2) return tags_main(argc, argv);
     if (!strcmp(mode, "upload")) return upload_main(argc, argv);
+    if (!strcmp(mode, "backup") || !strcmp(mode, "restore")) return backup_main(argc, argv);
     if (!strcmp(mode, "remote")) return remote_main(argc, argv);
     if (!strcmp(mode, "ctl")) return ctl_main(argc - 1, argv + 1);
     if (!strcmp(mode, "pod") || !strcmp(mode, "radio") || !strcmp(mode, "stream") || !strcmp(mode, "scrobble"))

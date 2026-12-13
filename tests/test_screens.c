@@ -240,6 +240,26 @@ static void sizes(void)
     apply_display();
 }
 
+static void backups(void)
+{
+    depth_ = 0; push(V_LIBRARY, 0); push(V_SETTINGS, PG_ROOT);
+    open_settings_page(PG_BACKUP);
+    CHECK(!nbackups_, "none yet");
+    cfg.crossfade = 7;
+    settings_save();
+    CHECK(tap(A_SET, SET_BACKUP << 8) && nbackups_ == 1 && strstr(toast_, "Backed up"), "backed up: %s", toast_);
+    cfg.crossfade = 2;
+    settings_save();
+    CHECK(tap(A_SET, SET_RESTORE << 8) && !quit_ && cfg.crossfade == 2, "asks first");
+    CHECK(tap(A_SET, SET_RESTORE << 8) && quit_ && restart_, "then starts over: %s", toast_);
+    settings_load();
+    CHECK(cfg.crossfade == 7, "with the old settings: %d", cfg.crossfade);
+    quit_ = restart_ = 0;
+    backups_reload();
+    CHECK(nbackups_ == 2, "and one from before: %d", nbackups_);
+    depth_ = 1;
+}
+
 int main(void)
 {
     pthread_t th;
@@ -261,6 +281,9 @@ int main(void)
     before = fails;
     sizes();
     printf("%s  text sizes\n", fails > before ? "FAIL" : "ok  ");
+    before = fails;
+    backups();
+    printf("%s  backup page\n", fails > before ? "FAIL" : "ok  ");
     printf("%d failed\n", fails);
     return fails != 0;
 }

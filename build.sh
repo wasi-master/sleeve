@@ -27,7 +27,7 @@ for f in decode mp4dec art ../third_party/cjson/cJSON; do
   fi
 done
 zig cc $CFLAGS -s -o build/sleeve \
-  src/main.c src/util.c src/gfx.c src/input.c src/tags.c src/library.c src/settings.c src/eq.c src/plays.c src/sound.c src/lookup.c src/upload.c src/remote.c src/qr.c src/stream.c src/podcast.c src/radio.c src/scrobble.c src/phone.c src/connect.c src/dsp.c src/stretch.c src/daemon.c src/ui.c \
+  src/main.c src/util.c src/gfx.c src/input.c src/tags.c src/library.c src/settings.c src/eq.c src/plays.c src/sound.c src/lookup.c src/backup.c src/upload.c src/remote.c src/qr.c src/stream.c src/podcast.c src/radio.c src/scrobble.c src/phone.c src/connect.c src/dsp.c src/stretch.c src/daemon.c src/ui.c \
   build/decode.o build/mp4dec.o build/art.o build/cJSON.o build/libcodecs.a \
   -Lbuild -lfaad3 -lfaam -Wl,-rpath,'$ORIGIN/../lib' \
   -Lsysroot/usr/lib -lcairo -lfreetype -lharfbuzz -lm -lpthread -ldl \

@@ -3,6 +3,7 @@
  * changed to the e-ink panel. */
 #include "common.h"
 #include "art.h"
+#include "backup.h"
 #include "gfx.h"
 #include "input.h"
 #include "library.h"
@@ -170,6 +171,26 @@ static void ipcf(const char *fmt, ...)
     ipc(cmd, reply, sizeof reply);
 }
 
+/* Stops the player and waits until it has saved its files and gone. One that
+ * isn't running is not started for this. */
+static void player_quit(void)
+{
+    if (ipc_fd < 0) {
+        int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        struct sockaddr_un a = { .sun_family = AF_UNIX };
+        snprintf(a.sun_path, sizeof a.sun_path, "%s", SOCK_PATH);
+        if (connect(s, (struct sockaddr *)&a, sizeof a)) { close(s); return; }
+        ipc_fd = s;
+    }
+    if (write(ipc_fd, "QUIT\n", 5) == 5) {
+        char b[64];
+        struct pollfd pf = { ipc_fd, POLLIN, 0 };
+        while (poll(&pf, 1, 4000) > 0 && read(ipc_fd, b, sizeof b) > 0) {}   /* closed when it exits */
+    }
+    close(ipc_fd);
+    ipc_fd = -1;
+}
+
 static void status_refresh(void)
 {
     char r[4096];
@@ -240,7 +261,7 @@ static const int tab_order[NTABS] = { TAB_RECENT, TAB_ALBUMS, TAB_ARTISTS, TAB_S
 static const char *tab_names[NTABS] = { "Albums", "Artists", "Songs", "Playlists", "Folders", "Recent", "Genres", "Podcasts", "Radio" };
 static int sleeping_, volpanel_;
 static double volpanel_at;
-static int quit_;
+static int quit_, restart_;   /* restart_: start over once everything is closed */
 static char ctx_kind[32] = "QUEUE", ctx_name[256] = "";
 
 /* play order from the daemon, for the queue screen */
@@ -1490,6 +1511,7 @@ int ui_main(int argc, char **argv)
             }
             if (!sleeping_ && online_poll()) force = 1;
             if (!sleeping_ && listen_poll()) force = 1;
+            if (TOP.v == V_UPLOAD && backup_arrived()) force = 1;
             if (!sleeping_ && lookup_poll()) force = 1;
             if (!sleeping_ && tags_poll()) force = 1;
             if (!sleeping_ && lib_reload_if_dirty()) force = 1;
@@ -1541,6 +1563,13 @@ int ui_main(int argc, char **argv)
     input_close();
     screen_close();
     if (ipc_fd >= 0) close(ipc_fd);
+#ifndef SLEEVE_HOST
+    if (restart_) {
+        logmsg("starting over");
+        for (int fd = 3; fd < 64; fd++) close(fd);
+        execl("/proc/self/exe", "sleeve", "ui", (char *)NULL);
+    }
+#endif
     return 0;
 }
 
