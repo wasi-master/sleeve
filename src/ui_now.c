@@ -339,7 +339,7 @@ static void draw_now(cairo_t *cr)
         gray(cr, 0); pill(cr, x0, ty - 30, bw, 60, 1);
         gray(cr, 0xff); text(cr, &T_BTN, x0 + bw / 2, ty + 11, CENTER, 0, "LIVE");
         char m[260] = "";
-        if (S.st == ST_STOPPED && S.ferr[0]) snprintf(m, sizeof m, "%s", S.ferr);
+        if (S.st != ST_PLAYING && S.ferr[0]) snprintf(m, sizeof m, "%s", S.ferr);
         else if (S.live == 2) snprintf(m, sizeof m, "%s", S.pos < 1 ? "Connecting\xe2\x80\xa6" : "Buffering\xe2\x80\xa6");
         else if (S.st == ST_PAUSED) snprintf(m, sizeof m, "Paused \xc2\xb7 picks up live");
         gray(cr, 0);
@@ -362,7 +362,7 @@ static void draw_now(cairo_t *cr)
         else if (nk == NK_POD) snprintf(m, sizeof m, "Downloading the episode \xc2\xb7 %d%%", S.fetch);
         else snprintf(m, sizeof m, "Downloading \xc2\xb7 %d%%", S.fetch / 10 * 10);
         text(cr, &T_TIME, x0, SCRUB_Y + 79, LEFT, x1 - x0, m);
-    } else if (S.st == ST_STOPPED && S.ferr[0]) {
+    } else if (S.st != ST_PLAYING && S.ferr[0]) {
         gray(cr, 0);
         text(cr, &T_TIME, x0, SCRUB_Y + 79, LEFT, x1 - x0, S.ferr);
     } else {

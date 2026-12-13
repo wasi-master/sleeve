@@ -415,6 +415,33 @@ static void t_idle(void)
     usleep(80000);
     follows_order("next, then play");
 }
+/* Nothing connected: no point in playing on. */
+static void t_alone(void)
+{
+    load("a b c d", 0);
+    run(1);
+    pthread_mutex_lock(&M);
+    bt_[0] = 0;
+    double from = pos_;
+    CHECK(!alone_tick(1000) && alone_at_ > 0, "starts counting");
+    pthread_mutex_unlock(&M);
+    cmd("REMOVE 3");
+    run(5);
+    pthread_mutex_lock(&M);
+    CHECK(!strcmp(now(), "b") && alone_tick(1000 + ALONE_MS + 1), "a minute later it is time to pause");
+    alone_pause();
+    CHECK(state_ == ST_PAUSED && !strcmp(now(), "a") && fabs(pos_ - from) < 0.01, "pauses where that began, got %s at %.1f", now(), pos_);
+    alone_tick(90000);
+    CHECK(no_phones_, "and says why");
+    pthread_mutex_unlock(&M);
+    cmd("PLAY");
+    pthread_mutex_lock(&M);
+    snprintf(bt_, sizeof bt_, "Buds");
+    CHECK(!alone_tick(99000) && !no_phones_ && !alone_at_, "connected: plays on");
+    pthread_mutex_unlock(&M);
+    follows_order("after the headphones came");
+    bt_[0] = 0;
+}
 /* Screen asleep: seconds of sound are decoded at a time, and edits still hold. */
 static void t_far(void)
 {
@@ -440,7 +467,7 @@ int main(int argc, char **argv)
         { "server songs", t_server }, { "no Wi-Fi", t_offline }, { "no gap on edits", t_no_gap }, { "edit while decoding ahead", t_ahead },
         { "edit while opening", t_edit_while_opening }, { "sleep at queue end", t_sleep_queue },
         { "headphone sounds", t_sounds }, { "bookmark", t_bookmark }, { "crossfade", t_crossfade }, { "full disk", t_full_disk },
-        { "idle costs nothing", t_idle }, { "decoding far ahead", t_far },
+        { "idle costs nothing", t_idle }, { "no headphones", t_alone }, { "decoding far ahead", t_far },
     };
     mkdir_p(DATA_DIR);
     settings_load();

@@ -252,7 +252,11 @@ Processor time was small even then. Most of the floor is the cost of being awake
 
 **Player, playing.** Sound is decoded in bursts. With the screen in use the queue holds 0.35 to 0.75 seconds, so a new equalizer setting is heard soon. With the screen asleep (`SCREEN 0`) or Sleeve closed it holds 1.5 to 8 seconds. The Bluetooth name comes from events, with a poll every two minutes instead of a new process every five seconds. `deferSuspend` is 300 seconds instead of 900, so the Kindle can rest sooner after the music stops.
 
-The tests count wakeups: none while paused. The suspend steps were tried on a Mac against scripts standing in for lipc. None of this section's code has run on the Kindle yet, so the saving itself is not measured.
+**No headphones.** The Kindle has no speaker, so playing with nothing connected only drains it. `alone_tick()` starts a minute's count, the main loop asks `ensureBTconnection` for the last pair, and if `BTstate` still isn't 2 the player pauses at the place where the count began. STATUS then says "No headphones connected" in `ferr=`.
+
+**Helper on the Kindle.** It used 97% of one core for as long as it ran (108 mA in all). `sync.py` treated a sync as due until one succeeded, and with no account signed in none ever does, so the loop never waited. It now rests ten minutes after any try. `server/tests/test_sync_loop.py` covers it.
+
+Checked on the Kindle on 2026-12-13 with 0.6.0: the power button brought up the sleep screen, and powerd suspended the Kindle just under two minutes later. It slept for 881 seconds and the battery counter, which moves in steps of 1 mAh, did not change. That puts suspend below about 4 mA, and the current read 1 mA on waking. The wake came from an alarm and a `powerButton` set by script, after which Sleeve took over again and Amazon's screensaver was back in place. The player woke 27 times in 90 seconds when idle, where 0.5.0 did so about 34 times a second. Current with the screen awake stayed near 48 mA, so suspend is where the saving is. Not measured yet: current while playing over Bluetooth, and the "no headphones" pause on the device.
 
 ## Tag editor, equalizer, text sizes (0.7.0, 2026-12-13)
 

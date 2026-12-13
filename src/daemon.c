@@ -168,6 +168,12 @@ static int open_idx_ = -1;                 /* the one being opened to follow on 
 static double end_t_;
 static int quit_;
 static int parked_;                        /* paused a while: the sound output is closed, playing on reopens it */
+/* Playing with nothing connected: the Kindle has no speaker, so after a while
+ * it pauses where that began. Under M. */
+static double alone_at_;                   /* since when; 0 while someone can hear it */
+static const char *alone_song_;            /* the q_ entry then */
+static double alone_pos_;
+static int no_phones_;                     /* it paused for this, for STATUS */
 static int screen_on_;                     /* someone is looking at Sleeve (SCREEN 1) */
 static int clients_;
 
@@ -1155,7 +1161,7 @@ static void handle(char *line, char *out, size_t cap)
             for (char *c = li.name; *c; c++) if (*c == '\t') *c = ' ';
         }
         snprintf(out, cap, "OK\tst=%d\tcur=%d\tn=%d\tpos=%.2f\tdur=%.2f\tvol=%d\tshuf=%d\trep=%d\tqv=%d\tsleep=%d\tspeed=%d\tbt=%s\tfetch=%d\tferr=%s\tfnote=%s\tlive=%d\tltitle=%s\tlname=%s\tspot=%d\tsuser=%s\tsnd=%d\tsdev=%s\ttitle=%s\tartist=%s\tpath=%s",
-                 state_, cur_, nq_, pos_, dur_, vol_pct, shuffle_, repeat_, qv_, sl, speed_of(path), bt_, fetch_pct_, fetch_err_, note, live,
+                 state_, cur_, nq_, pos_, dur_, vol_pct, shuffle_, repeat_, qv_, sl, speed_of(path), bt_, fetch_pct_, no_phones_ ? "No headphones connected" : fetch_err_, note, live,
                  li.title, li.name, connect_state(), sp_.user, sound_rev_, sound_dev_, tag_title, tag_artist, path);
     } else if (!strcmp(cmd, "LOAD")) {
         /* LOAD <start> <shuffle> <file> */
@@ -1298,6 +1304,41 @@ static void bus_check(void)
         else if (state_ == ST_PLAYING) request(cur_, pos_, 1); /* rebuild, paused, same place */
         pthread_mutex_unlock(&M);
     }
+}
+
+/* Must hold M. 1 once music has played to nobody for too long. */
+#define ALONE_MS 60000.0
+static int alone_tick(double now)
+{
+    if (state_ != ST_PLAYING || bt_[0]) {
+        if (bt_[0] || state_ == ST_PLAYING) no_phones_ = 0;
+        alone_at_ = 0;
+        return 0;
+    }
+    const char *song = !spot_on_ && nq_ && cur_ >= 0 && cur_ < nq_ ? q_[cur_] : NULL;
+    if (!alone_at_) {
+        alone_at_ = now;
+        alone_song_ = song;
+        alone_pos_ = pos_;
+        no_phones_ = 0;
+    }
+    return now - alone_at_ > ALONE_MS;
+}
+
+/* Must hold M. Pauses, back where nobody was listening yet. */
+static void alone_pause(void)
+{
+    logmsg("no headphones: pausing");
+    alone_at_ = 0;
+    if (spot_on_) spot_command("PAUSE", "");
+    else {
+        int i = 0;
+        while (i < nq_ && q_[i] != alone_song_) i++;
+        if (i < nq_) request(i, is_stream_url(q_[i]) ? 0 : alone_pos_, 1);
+        else { state_ = ST_PAUSED; gst.set_state(pipe_, GST_STATE_PAUSED); }
+    }
+    no_phones_ = 1;
+    save_state();
 }
 
 /* Must hold M. Runs every loop: the sleep timer (a 10 s fade only for timed sleep; end-of-track/queue pause at once). */
@@ -1606,6 +1647,7 @@ int daemon_main(int argc, char **argv)
         if (clients_ != nfds - FIX) { clients_ = nfds - FIX; pthread_cond_broadcast(&C); }
         update_position();
         sleep_tick(now);
+        int was_alone = alone_at_ > 0, alone = alone_tick(now), starts_alone = !was_alone && alone_at_ > 0;
         int st = state_, cur = cur_;
         char spath[1024];
         snprintf(spath, sizeof spath, "%s", nq_ && cur_ >= 0 && cur_ < nq_ ? q_[cur_] : "");
@@ -1614,7 +1656,7 @@ int daemon_main(int argc, char **argv)
         /* anything a screen shows, apart from the time: watchers are told, and the fetcher looks again */
         char sig[2048];
         snprintf(sig, sizeof sig, "%s|%d|%d|%d|%d|%u|%d|%d|%d|%s|%s|%s|%d|%d|%d|%s", spath, st, cur, nq_, qv_, gen_, vol_pct, shuffle_, repeat_,
-                 bt_, fetch_err_, sound_dev_, sound_rev_, sleep_mode, spot_on_, spot_on_ ? sp_.uri : "");
+                 bt_, no_phones_ ? "alone" : fetch_err_, sound_dev_, sound_rev_, sleep_mode, spot_on_, spot_on_ ? sp_.uri : "");
         uint32_t h = fnv1a(sig);
         int changed = h != seen;
         seen = h;
@@ -1636,6 +1678,20 @@ int daemon_main(int argc, char **argv)
             last_bt = now;
         }
         had = nfds - FIX;
+        if (starts_alone) {   /* reach for the headphones used last */
+            bt_refresh_name();
+            last_bt = now;
+            run_cmd("lipc-set-prop com.lab126.btfd ensureBTconnection 1 2>/dev/null", NULL, 0);
+        }
+        if (alone) {          /* ask before believing it: an event may have gone missing */
+            char on[16] = "";
+            bt_refresh_name();
+            run_cmd("lipc-get-prop com.lab126.btfd BTstate 2>/dev/null", on, sizeof on);
+            pthread_mutex_lock(&M);
+            if (on[0] && atoi(on) != 2 && !bt_[0] && state_ == ST_PLAYING) alone_pause();
+            else alone_at_ = now;   /* connected after all, or no answer: look again in a minute */
+            pthread_mutex_unlock(&M);
+        }
         if (st == ST_PLAYING) {
             /* keep the Kindle awake while music plays, even behind the screensaver */
             if (now - last_defer > 240000) {

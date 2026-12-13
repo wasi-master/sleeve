@@ -14,6 +14,9 @@ from .store import Playlist, Store
 log = logging.getLogger("sleeve.sync")
 
 
+RETRY = 600   # seconds between looks at whether a sync is due, and after one that read nothing
+
+
 class Syncer:
     def __init__(self, store: Store, settings, downloader: Downloader, sources: dict[str, Source]):
         self.store = store
@@ -44,12 +47,13 @@ class Syncer:
                 "errors": dict(self.errors)}
 
     def _loop(self):
+        tried = float("-inf")   # a sync that reads nothing leaves last_sync alone: without this it would start again at once
         while not self.stopping:
             hours = float(self.settings.get("sync_hours") or 0)
             last = float(self.store.get("last_sync", "0") or 0)
-            due = hours > 0 and time.time() - last > hours * 3600
+            due = hours > 0 and time.time() - last > hours * 3600 and time.monotonic() - tried >= RETRY
             if not due:
-                self.ev.wait(timeout=600 if hours > 0 else None)
+                self.ev.wait(timeout=RETRY if hours > 0 else None)
             self.ev.clear()
             if self.stopping:
                 return
@@ -57,6 +61,7 @@ class Syncer:
                 self.run()
             except Exception:
                 log.exception("sync failed")
+            tried = time.monotonic()
 
     def run(self):
         with self.lock:

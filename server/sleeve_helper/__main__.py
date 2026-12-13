@@ -126,7 +126,7 @@ def wait_for_end():
     signal.signal(signal.SIGINT, lambda *a: stop.set())
     signal.signal(signal.SIGTERM, lambda *a: stop.set())
     while not stop.is_set():
-        stop.wait(1)
+        stop.wait(1 if os.name == "nt" else 3600)   # signals interrupt it, except on Windows
     logging.getLogger("sleeve").info("bye")
 
 
