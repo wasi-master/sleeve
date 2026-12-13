@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define SLEEVE_VERSION "0.7.0"
+#define SLEEVE_VERSION "0.8.0"
 
 /* Where things live on the device. */
 #ifndef MUSIC_DIR

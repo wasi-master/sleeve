@@ -271,3 +271,23 @@ Checked on the Kindle on 2026-12-13 with 0.6.0: the power button brought up the 
 **Refilling `sysroot/`.** It isn't in git. Copy libc, libm, libz.so.1, libpng16.so.16, libpixman-1.so.0, libfreetype.so.6, libfontconfig.so.1, libharfbuzz.so.0 and libcairo.so.2 from the Kindle's `/lib` and `/usr/lib` into `sysroot/usr/lib`, then add the plain `.so` links beside them.
 
 **Deploying.** `./deploy.sh` copies the new version next to the old one, swaps them, and keeps the old app and the settings in `/mnt/us/.sleeve-backup`. It refuses to run while Sleeve is open, or when a source file is newer than the build.
+
+## The helper on the Kindle (2026-12-13)
+
+Internet search and song radio ask every helper that is on, computers first and This Kindle last (`online_helpers` in `src/remote.c`). Before this only the first one was asked, so a computer that was off made every search end in "No answer".
+
+`./deploy.sh` leaves the helper on the Kindle alone, which is how it stayed at 0.1.0 while Sleeve moved on. `./deploy.sh helper` copies the new one, checks that it can start, and keeps the old one in `.sleeve-backup/helper`. `./build-helper-kindle.sh` also makes `dist/Sleeve-Helper-for-Kindle.zip`.
+
+The phone sign-in link stores its key in a cookie and redirects. That cookie was `SameSite=Strict`, which browsers can hold back when the link was opened from the camera or another app. It is `Lax` now. The key changes each time the helper starts, and an old link says so.
+
+## Backups, browser demo, installers (0.8.0, 2026-12-13)
+
+**Backups** (`src/backup.c`) are stored zips with a note file, `sleeve-backup.txt`. Restoring writes every file beside the old one and renames at the end, then Sleeve starts itself again, because too much is held in memory to swap piecemeal. The player is stopped first or it would write its own state over the restored files.
+
+**The upload page never worked before 0.8.0.** Its script declared `busy` twice, which is a syntax error, so no button did anything. `tests/run.sh` now runs the page's script through `node --check`.
+
+**The browser demo** compiles `src/ui*.c` to WebAssembly with Zig's wasm32-wasi target. `web/compat.h` goes in front of every file and replaces threads, sockets and other programs; `web/os.c` answers the `lipc` commands; `web/player.c` stands in for the daemon with a clock and a queue. Cairo's calls and the text go to Canvas2D in `web/sleeve.js`, which also holds the files in memory. A thread runs from start to end between two turns of the loop; one that waits on a condition ends there and is started again on a signal. That is why `ui_main` is split into `ui_open`, `ui_wait` and `ui_turn`: a page can't block. New C files go in the list in `build-web.sh`, and a new `lipc` property in `web_popen`. M4A tags aren't read there.
+
+**Installers.** `package/install.sh` does all the work and `package.sh` wraps it five ways. It reads itself whole before running, since an update replaces it. For an update from inside Sleeve the UI writes the zip's path to `.sleeve/update` and exits with 42; `launch.sh` installs it from a copy in `/var/tmp` and opens Sleeve again, with the reason in `.sleeve/update-failed` if it didn't work. `tests/test_install.sh` covers these on a made-up drive.
+
+A `.kpkg` is a tar.gz with `manifest.json` at its root. KPM runs the old package's `uninstall.sh upgrade` before the new `install.sh upgrade`, so the first must do nothing. Format: https://kindlemodding.org/kindle-dev/kpm/creating-a-package.html

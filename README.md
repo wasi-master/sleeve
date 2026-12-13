@@ -4,9 +4,23 @@ A music player for jailbroken Kindles, built to look like a record shop rather t
 
 ## Install
 
-1. Copy `dist/extensions/sleeve` to `extensions/sleeve` on the Kindle's USB drive (or unzip `dist/zip/Sleeve-<version>.zip` onto the drive, which also installs the library tile below). KUAL/KUALA then shows **Sleeve music player**.
-2. If you use KOReader, also copy `dist/koreader/plugins/sleeve.koplugin` to `koreader/plugins/`. The entry appears under Tools, and its menu can also play/pause, skip, change volume and set the sleep timer without opening Sleeve.
-3. Put albums in a folder called `music` at the top of the drive, one folder per album (folders may nest; albums are grouped by their tags, with the folder name only as a fallback). MP3, FLAC, WAV, Ogg Vorbis, Opus and AAC (M4A/M4B/AAC files) are read; M3U/M3U8 files become playlists, and playlists can be created and edited in Sleeve, which writes them back to `music/Playlists/`.
+You need a jailbroken Kindle on firmware 5.16.3 or newer (kindlehf) and about 40 MB free. Every way below ends in the same place, so pick whichever suits you. `./build.sh` puts the files in `dist/release`.
+
+**From a computer.** Connect the Kindle by USB and unzip `Sleeve-<version>.zip` onto its drive, merging the folders. Eject it, and Sleeve appears in the library, in KUAL/KUALA and, if you have it, in KOReader.
+
+**With a tile.** Copy `Install-Sleeve.sh` into the `documents` folder and tap "Install Sleeve" in the library. It uses a `Sleeve-<version>.zip` lying at the top of the drive (copied as it is, not unzipped), or downloads one if there is none. The tile removes itself afterwards. Tiles need KindleModding's script support, as KUAL's own do.
+
+**With one command**, over SSH or in kterm: `sh install.sh`, next to a zip on the drive or on its own to download.
+
+**With KPM**, the KindleModding package manager: install `sleeve_<version>_kindlehf.kpkg`. Removing the package removes Sleeve but leaves your music, settings and history.
+
+**From KOReader.** Unzip `Sleeve-KOReader-plugin.zip` into `koreader/plugins/`, restart KOReader and choose Tools › Install Sleeve music player. The same entry later opens Sleeve and can play, pause, skip, change the volume and set the sleep timer.
+
+The downloads need an address in `package/releases.txt`. It is empty until Sleeve has a release page, and until then the last four take a zip from the drive.
+
+To update, do any of these again, or open Settings › Add music › Upload over Wi-Fi and send the new zip from your phone. Settings › About & reset then shows "Update to …" with an Install button. An update checks that the new version runs before it replaces anything, and keeps the old one in `.sleeve-backup/app`. To remove Sleeve, run `install.sh --uninstall`.
+
+Put albums in the `music` folder at the top of the drive, one folder per album (folders may nest; albums are grouped by their tags, with the folder name only as a fallback). MP3, FLAC, WAV, Ogg Vorbis, Opus and AAC (M4A/M4B/AAC files) are read; M3U/M3U8 files become playlists, and playlists can be created and edited in Sleeve, which writes them back to `music/Playlists/`.
 
 Cover art comes from the embedded picture first, else `cover.jpg`, `folder.jpg`, `front.jpg`, `cover.png`, `folder.png`, `Cover.jpg`, `Folder.jpg` or `AlbumArt.jpg` in the album folder. Server albums fetch their covers from the server. Albums without art get a drawn sleeve.
 
@@ -30,10 +44,19 @@ Cover art comes from the embedded picture first, else `cover.jpg`, `folder.jpg`,
 - Scrobbling sends what you play to ListenBrainz, Last.fm or both. Connect on the Wi-Fi upload page from a phone: paste a ListenBrainz token, or enter a Last.fm API key and secret and approve Sleeve on last.fm. Settings › Scrobbling shows what's connected and sent, and can pause or disconnect. Plays wait in a queue while the Kindle is offline. Podcasts and radio aren't scrobbled. Plays of songs from a Subsonic server (Navidrome and friends) are also reported to that server.
 - The Wi-Fi upload page can also subscribe to a podcast by feed address, import an OPML file from another podcast app, and add a station by its stream address.
 - **Spotify Connect** (Settings › Spotify Connect, off at first) makes the Kindle a speaker in the Spotify app. With the phone on the same Wi-Fi, open Devices in the app and pick Kindle. Needs Spotify Premium. The Kindle shows up while Sleeve is open or playing, and for 15 minutes after. Your own queue pauses and stays where it was; the buttons on the Kindle and the headphones control Spotify until you play something in Sleeve or move playback elsewhere.
+- **Backups.** Settings › Storage › Backup saves your settings, favourites, playlists, history, bookmarks, podcasts and stations as one zip in `Sleeve backups` on the drive, and puts one back. The state before a restore is saved first. Server and scrobbling passwords are left out unless you turn on "Include sign-ins", and then anyone with the file can read them. Addresses of private podcast feeds are always in it. The Wi-Fi upload page can save and send backups too, without sign-ins.
 - Closing Sleeve with the X hands the screen back to KUAL/KUALA or KOReader. Music carries on; use **Stop music** in the Sleeve KUAL/KUALA menu (or the KOReader plugin's menu) to stop it. The daemon also quits on its own after 15 idle minutes.
 - Without Wi-Fi, Sleeve plays what is on the Kindle and skips server songs that aren't. A download that breaks off carries on where it stopped, and Media servers has a button to turn Wi-Fi on.
 
 Data lives in `.sleeve/` on the drive: `settings.conf`, `servers.conf`, the library cache (`library.tsv`), cover cache (`art/`), favourites, the queue, play order, speeds (`speeds.tsv`), bookmarks (`bookmarks.tsv`), play counts (`plays.tsv`), presets and headphone sounds (`sound.tsv`), looked-up covers and lyrics (`found/`), resume points, history and sort choices, `remote/` (server catalogues, covers and the song cache), `spotify/` (Connect credentials), `helper/` (the on-Kindle helper's files, when used), `podcasts/` (feeds, episode lists, downloads in `podcasts/dl`), `radio/stations.tsv`, `scrobble.conf` with its queues in `scrobble/`, and logs (`ui.log`, `daemon.log`, `launch.log`).
+
+## Trying it in a browser
+
+`./build-web.sh` makes `dist/web`, a page where the real screens run on a computer or phone with a made-up library. Any web server can hand out the files:
+
+    ./build-web.sh && python3 -m http.server -d dist/web 8000
+
+There is no sound and nothing goes online. A backup saved there carries only settings, and can be restored on the Kindle.
 
 ## Building
 
@@ -42,9 +65,12 @@ Needs Zig (`brew install zig`) and Homebrew's cairo, freetype and harfbuzz heade
 ```sh
 ./build.sh                     # bin + dist/
 ./deploy.sh                    # copy to a Kindle over SSH (KINDLE=, PORT=); "./deploy.sh back" undoes it
+./package.sh                   # dist/release: the zip, installer tile, KPM package and KOReader plugin (build.sh runs it)
+./build-web.sh                 # the browser demo, dist/web
 ./build-connect.sh             # the Spotify receiver; run before build.sh (needs Rust with the armv7-unknown-linux-gnueabihf target)
 SLEEVE_TEST_DIR=/path/with/music-and-data ./build-host.sh
 tests/run.sh                   # queue, play count and sound tests; needs only a C compiler
+tests/test_install.sh          # the installer and updates on a made-up drive; run package.sh first
 tests/run-tags.sh              # writes tags to every format and checks the sound is unchanged; needs ffmpeg and server/.venv
 tests/run-screens.sh           # taps through the tag editor, the equalizer and all text sizes; run build-host.sh first
 tests/run-servers.sh           # adding and changing media servers; run build-host.sh first
@@ -77,6 +103,9 @@ To build a Last.fm API key in, so nobody has to enter one, add `-DSLEEVE_LASTFM_
 | `src/ui_marks.c`, `src/ui_sound.c`, `src/ui_found.c` | Bookmarks, sound presets, cover and lyrics lookup screens (included into `ui.c`) |
 | `src/plays.c` | Play counts for the automatic playlists |
 | `src/sound.c` | Sound presets and each pair of headphones' own sound |
+| `src/backup.c` | Makes and restores the backup zips |
+| `src/ui_update.c`, `package/install.sh` | Offers a newer Sleeve lying on the drive; installs it |
+| `web/` | The browser demo: stand-ins for the Kindle and the player, the page, its library |
 | `src/lookup.c` | Finds missing covers (Apple) and lyrics (LRCLIB) in the background |
 | `src/stream.c` | Internet radio: HTTP ring buffer, ICY titles, playlists, reconnects |
 | `src/podcast.c` | RSS reading, subscriptions, episode downloads, played state, directory search |
