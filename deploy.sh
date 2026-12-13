@@ -2,15 +2,52 @@
 # Copies dist/extensions/sleeve (and the KOReader plugin, when present) to a
 # Kindle over SSH (KOReader's SSH server or USBNetwork). The library tile in
 # dist/documents and the on-Kindle helper in dist/helper-kindle are not copied.
-#   KINDLE=root@192.168.0.103 PORT=2222 ./deploy.sh
+#   KINDLE=root@192.168.0.100 PORT=2222 ./deploy.sh
+#   ./deploy.sh back            puts the version before this one back
+# The version it replaces and your settings, queue and history are kept on the
+# Kindle in /mnt/us/.sleeve-backup. Run it with Sleeve closed.
 set -e
 export COPYFILE_DISABLE=1  # no macOS ._ files on the Kindle
 cd "$(dirname "$0")"
-KINDLE=${KINDLE:-root@192.168.0.103}
+KINDLE=${KINDLE:-root@192.168.0.100}
 PORT=${PORT:-2222}
-SSH="ssh -o BatchMode=yes -p $PORT $KINDLE"
+SSH="ssh -o BatchMode=yes -o ConnectTimeout=8 -p $PORT $KINDLE"
+E=/mnt/us/extensions
+K=/mnt/us/.sleeve-backup
+
+if $SSH 'ps w | grep -v grep | grep -q "bin/sleeve ui"'; then
+  echo "Sleeve is open on the Kindle. Close it with its X first." >&2
+  exit 1
+fi
+
+if [ "$1" = back ]; then
+  $SSH "set -e
+    [ -x $K/app/bin/sleeve ] || { echo 'No earlier version to go back to' >&2; exit 1; }
+    $E/sleeve/bin/sleeve ctl QUIT >/dev/null 2>&1 || true
+    rm -rf $K/swap; mv $E/sleeve $K/swap; mv $K/app $E/sleeve; mv $K/swap $K/app
+    $E/sleeve/bin/sleeve version"
+  echo "Settings and history weren't touched. Their copy is in $K/data."
+  exit 0
+fi
+
 [ -f dist/extensions/sleeve/bin/sleeve ] || ./build.sh
-$SSH '/mnt/us/extensions/sleeve/bin/sleeve ctl QUIT >/dev/null 2>&1; mkdir -p /mnt/us/extensions /mnt/us/music'
-tar -C dist/extensions -cf - sleeve | $SSH 'tar -C /mnt/us/extensions -xf -'
+for f in $(find src -name '*.[ch]' -newer dist/extensions/sleeve/bin/sleeve); do
+  echo "$f is newer than the build. Run ./build.sh first." >&2
+  exit 1
+done
+
+# Copy next to the old one first, so a dropped connection leaves it working.
+$SSH "mkdir -p $E /mnt/us/music $K; rm -rf $E/sleeve.new; mkdir $E/sleeve.new"
+tar -C dist/extensions/sleeve -cf - . | $SSH "tar -C $E/sleeve.new -xf -"
+$SSH "set -e
+  $E/sleeve.new/bin/sleeve version
+  [ ! -x $E/sleeve/bin/sleeve ] || $E/sleeve/bin/sleeve ctl QUIT >/dev/null 2>&1 || true
+  # the on-Kindle helper lives in the app's folder and isn't part of dist
+  [ ! -d $E/sleeve/helper ] || mv $E/sleeve/helper $E/sleeve.new/helper
+  if [ -d $E/sleeve ]; then rm -rf $K/app; mv $E/sleeve $K/app; fi
+  mv $E/sleeve.new $E/sleeve
+  rm -rf $K/data; mkdir -p $K/data
+  cd /mnt/us/.sleeve 2>/dev/null || exit 0
+  for f in *; do [ ! -f \"\$f\" ] || cp -p \"\$f\" $K/data/; done"
 $SSH '[ -d /mnt/us/koreader/plugins ]' && tar -C dist/koreader/plugins -cf - sleeve.koplugin | $SSH 'tar -C /mnt/us/koreader/plugins -xf -'
-$SSH '/mnt/us/extensions/sleeve/bin/sleeve version'
+echo "Done. ./deploy.sh back undoes it."
