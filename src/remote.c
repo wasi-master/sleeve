@@ -60,6 +60,11 @@ static char *(*c_escape)(CURL *, const char *, int);
 static void (*c_free)(void *);
 static CURLcode (*c_global_init)(long);
 
+#ifdef SLEEVE_WEB
+#define NO_CURL "This demo has no internet"
+#else
+#define NO_CURL "libcurl is missing"
+#endif
 int remote_init(void)
 {
     static int state = 0;   /* 0 untried, 1 ready, -1 missing */
@@ -473,7 +478,7 @@ static long http_ex(const char *url, const char *const *headers, const char *bod
                     int timeout, size_t (*on_header)(char *, size_t, size_t, void *), void *hud, char *err, int cap)
 {
     net_fail_ = NF_OTHER;
-    if (remote_init()) { snprintf(err, (size_t)cap, "libcurl is missing"); return -1; }
+    if (remote_init()) { snprintf(err, (size_t)cap, NO_CURL); return -1; }
     if (!loopback_url(url) && !net_up()) {
         net_fail_ = NF_OFFLINE;
         snprintf(err, (size_t)cap, "%s", net_wanted() ? "Wi-Fi isn't connected" : "Wi-Fi is off");
@@ -1019,7 +1024,7 @@ int remote_plex_pin(char *code, int code_cap, long long *pin_id, char *err, int 
     Sink s = { .max = 1 << 20 };
     /* POST with an empty form body */
     const char *const *hl = headers_for(&p, &H);
-    if (remote_init()) { snprintf(err, (size_t)cap, "libcurl is missing"); return -1; }
+    if (remote_init()) { snprintf(err, (size_t)cap, NO_CURL); return -1; }
     CURL *c = c_init();
     struct curl_slist *l = NULL;
     for (int i = 0; hl[i]; i++) l = c_slist_append(l, hl[i]);

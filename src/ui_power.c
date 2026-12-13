@@ -157,6 +157,7 @@ static void power_hold(void)
 
 static void watch_open(void)
 {
+#ifndef SLEEVE_WEB
     struct sockaddr_un a = { .sun_family = AF_UNIX };
     if (watch_fd_ >= 0 || ipc_fd < 0) return;
     int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -165,6 +166,7 @@ static void watch_open(void)
     if (connect(s, (struct sockaddr *)&a, sizeof a) || write(s, "WATCH\n", 6) != 6) { close(s); return; }
     fcntl(s, F_SETFL, O_NONBLOCK);
     watch_fd_ = s;
+#endif
 }
 
 static void watch_read(void)

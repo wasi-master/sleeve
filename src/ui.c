@@ -109,6 +109,11 @@ static char seek_hold_path_[sizeof S.path];
 static int drag_y_;   /* y of the finger, for vertical sliders */
 static int ipc_fd = -1;
 
+#ifdef SLEEVE_WEB   /* the browser demo: web/player.c, at the end of this file */
+static int web_player(const char *cmd, char *out, size_t cap);
+static int ipc(const char *cmd, char *reply, size_t cap) { return web_player(cmd, reply, cap); }
+static void player_quit(void) { char r[64]; ipc("QUIT", r, sizeof r); }
+#else
 static void spawn_daemon(void)
 {
     pid_t p = fork();
@@ -160,6 +165,8 @@ static int ipc(const char *cmd, char *reply, size_t cap)
     return -1;
 }
 
+#endif
+
 static void ipcf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void ipcf(const char *fmt, ...)
 {
@@ -171,6 +178,7 @@ static void ipcf(const char *fmt, ...)
     ipc(cmd, reply, sizeof reply);
 }
 
+#ifndef SLEEVE_WEB
 /* Stops the player and waits until it has saved its files and gone. One that
  * isn't running is not started for this. */
 static void player_quit(void)
@@ -190,6 +198,7 @@ static void player_quit(void)
     close(ipc_fd);
     ipc_fd = -1;
 }
+#endif
 
 static void status_refresh(void)
 {
@@ -982,7 +991,7 @@ static void sb_read(void)
     long m = (long)(time(NULL) / 60);
     if (m == sb_read_min_) return;
     sb_read_min_ = m;
-#ifdef SLEEVE_HOST
+#if defined(SLEEVE_HOST) || defined(SLEEVE_WEB)
     sb_batt_ = 82; sb_charging_ = 1; sb_wifi_ = 1;
 #else
     sb_batt_ = read_sys_int("/sys/class/power_supply/bd71827_bat/capacity");
@@ -1292,9 +1301,27 @@ static int home_tick(void)
     return 1;
 }
 
-int ui_main(int argc, char **argv)
+/* What the main loop remembers between two turns. The browser demo has no
+ * loop of its own to run: the page calls ui_turn() when the time it asked for
+ * is up, or something was touched. */
+static struct {
+    char sig[1400], nsig[1400];
+    int dragging, swallow_up;
+    Hit drag_hit;
+    double drag_shown;
+    int down, dx0, dy0, long_fired, long_checked, moved_far;
+    double down_at;
+    Hit pressed;
+    int have_pressed;
+    double next_tick;
+    Hit key;          /* the keyboard key under the finger */
+    double repeat_at; /* delete held down: when it deletes again */
+    int repeats;
+} M_;
+
+/* 0 when the screen is up. */
+static int ui_open(void)
 {
-    (void)argc; (void)argv;
     signal(SIGTERM, on_signal);
 #if defined(__arm__) && !defined(SLEEVE_HOST)
     {
@@ -1334,220 +1361,228 @@ int ui_main(int argc, char **argv)
     show(P_FLASH);
     servers_autosync();
 
-    char sig[1400] = "", nsig[1400];
     last_touch_ = now_ms();
-    int dragging = 0, swallow_up = 0;
-    Hit drag_hit = { 0 };
-    double drag_shown = 0;
-    status_signature(sig, sizeof sig);
-    int down = 0, dx0 = 0, dy0 = 0, long_fired = 0, long_checked = 0, moved_far = 0;
-    double down_at = 0;
-    Hit pressed;
-    int have_pressed = 0;
-    double next_tick = now_ms() + 1000;
-    Hit key = { 0 };          /* the keyboard key under the finger */
-    double repeat_at = 0;     /* delete held down: when it deletes again */
-    int repeats = 0;
+    memset(&M_, 0, sizeof M_);
+    status_signature(M_.sig, sizeof M_.sig);
+    M_.next_tick = now_ms() + 1000;
+    return 0;
+}
 
+/* Milliseconds until a turn is due even if nothing happens. */
+static int ui_wait(void)
+{
+    int timeout = (int)MAX(0, M_.next_tick - now_ms());
+    if (M_.down && !M_.long_checked && !M_.moved_far) timeout = MIN(timeout, 50);
+    if (M_.repeat_at > 0 && M_.down) timeout = MIN(timeout, (int)MAX(0, M_.repeat_at - now_ms()));
+    if (toast_[0]) timeout = MIN(timeout, (int)MAX(0, toast_until - now_ms()) + 10);
+    return timeout;
+}
+
+/* One look around: touches, then whatever is due. news: the player said
+ * something changed; opened: the Kindle woke by its cover. */
+static void ui_turn(int news, int opened)
+{
+    if (news) { watch_read(); M_.next_tick = MIN(M_.next_tick, now_ms()); }
+
+    InputEvent ev[32];
+    int n = input_read(ev, 32);
+    if (opened && sleeping_ && n == 0) {   /* woken by its cover, not by our button */
+        char b[128];
+        if (read(wait_fd_, b, sizeof b) > 0) { last_touch_ = now_ms(); wake_up(); status_signature(M_.sig, sizeof M_.sig); }
+        else wait_stop();
+    }
+    if (n > 0) {
+        if (lazy()) M_.next_tick = now_ms();
+        last_touch_ = now_ms();
+    }
+    enum Present pending = -1;
+    for (int i = 0; i < n; i++) {
+        InputEvent *e = &ev[i];
+        if (e->type == IN_POWER) {
+            if (sleeping_) wake_up(); else go_to_sleep(0);
+            M_.next_tick = now_ms();
+            M_.down = 0; M_.have_pressed = 0;
+            continue;
+        }
+        if (sleeping_ && sleep_soft_ && e->type == IN_DOWN) { wake_up(); M_.next_tick = now_ms(); M_.down = 0; M_.have_pressed = 0; M_.swallow_up = 1; continue; }
+        if (sleeping_) continue;
+        e->x = (int)gfx_unpx(e->x);
+        e->y = (int)gfx_unpx(e->y);
+        if (M_.swallow_up) { if (e->type == IN_UP) M_.swallow_up = 0; continue; }   /* the tap that woke it does nothing else */
+        if (sb_on()) e->y -= SB_H;   /* touches line up with the shifted page */
+        if (e->type == IN_DOWN) {
+            M_.down = 1; M_.dx0 = e->x; M_.dy0 = e->y; M_.down_at = now_ms();
+            M_.long_fired = M_.long_checked = M_.moved_far = 0;
+            Hit *h = hit_at(e->x, e->y);
+            M_.key = h && h->act == A_KEY ? *h : (Hit){ 0 };
+            M_.repeat_at = 0;
+            M_.repeats = 0;
+            M_.have_pressed = 0;
+            M_.dragging = h && sheet_.kind == SH_NONE && is_draggable(h);
+            if (M_.dragging) { M_.drag_hit = *h; M_.long_checked = 1; }
+            if (h && h->fb && h->r.w * h->r.h < 1300 * 200) {
+                M_.pressed = *h;
+                M_.have_pressed = 1;
+                screen_feedback(on_screen(h->r));
+            }
+        } else if (e->type == IN_MOVE && M_.down) {
+            if (abs(e->x - M_.dx0) > 40 || abs(e->y - M_.dy0) > 40) M_.moved_far = 1;
+            if (M_.dragging && now_ms() - M_.drag_shown > 120) {   /* e-ink can't keep up with every move */
+                enum Present p = drag_preview(&M_.drag_hit, e->x, e->y);
+                if (p != (enum Present)-1) { show(p); status_signature(M_.sig, sizeof M_.sig); M_.drag_shown = now_ms(); }
+            }
+        } else if (e->type == IN_UP && M_.down && M_.dragging) {
+            M_.down = 0;
+            M_.dragging = 0;
+            drag_y_ = e->y;
+            enum Present p = act(&M_.drag_hit, e->x);
+            pending = p != (enum Present)-1 ? p : P_UPDATE;
+        } else if (e->type == IN_UP && M_.down) {
+            M_.down = 0;
+            int ddx = e->x - M_.dx0, ddy = e->y - M_.dy0;
+            (void)M_.down_at;
+            enum Present p = -1;
+            M_.repeat_at = 0;
+            if (M_.long_fired) {
+                /* the press already opened its menu; lifting on an accent picks it */
+                Hit *h = kb_alt_[0] ? hit_at(e->x, e->y) : NULL;
+                if (h && h->act == A_KB_ALT) p = act(h, e->x);
+            } else if (M_.key.act == A_KEY && abs(ddx) < 130 && abs(ddy) < 130) {
+                p = act(&M_.key, e->x);   /* a quick tap may slide: the key it landed on counts */
+            } else if (sheet_.kind != SH_NONE || TOP.v == V_KEYBOARD) {
+                if (sheet_.kind != SH_NONE && ddy > 200 && ddy > 2 * abs(ddx)) { sheet_close(); p = P_UPDATE; }
+                else if (abs(ddx) < 40 && abs(ddy) < 40) { Hit *h = hit_at(M_.dx0, M_.dy0); if (h) p = act(h, e->x); }
+            } else if (TOP.v == V_PANEL && TOP.id == 0 && ddy < -150 && -ddy > 2 * abs(ddx)) {
+                while (TOP.v == V_PANEL) depth_--;
+                p = P_NAV;   /* swipe up: the panel goes away */
+            } else if (M_.dy0 < 100 && ddy > 150 && ddy > 2 * abs(ddx) && TOP.v != V_PANEL) {
+                open_panel(); p = P_NAV;   /* swipe down from the top edge: the quick panel */
+            } else if (depth_ > 1 && ((M_.dx0 < 70 && ddx > 140) || (M_.dx0 > W - 70 && ddx < -140)) && abs(ddx) > 2 * abs(ddy)) {
+                volpanel_ = 0; pop(); p = P_NAV;   /* swipe in from either side edge: back */
+            } else if (M_.dy0 > H - (sb_on() ? SB_H : 0) - 90 && ddy < -150 && -ddy > 2 * abs(ddx)) {
+                open_home_sheet(); p = P_UPDATE;   /* swipe up from the bottom edge: where to? */
+            } else if (abs(ddx) > 140 && abs(ddx) > 2 * abs(ddy)) {
+                /* horizontal swipe: page through lists, change track on Now Playing */
+                if (TOP.v == V_NOW) { ipcf(ddx < 0 ? "NEXT" : "PREV"); status_refresh(); p = P_UPDATE; }
+                else { page_turn(ddx < 0 ? 1 : -1); p = P_NAV; }
+            } else if (ddy > 200 && ddy > 2 * abs(ddx) && (TOP.v == V_NOW || TOP.v == V_QUEUE)) {
+                pop(); p = P_NAV;
+            } else if (abs(ddx) < 40 && abs(ddy) < 40) {
+                Hit *h = hit_at(M_.dx0, M_.dy0);
+                if (h) p = act(h, e->x);
+            }
+            if (kb_alt_[0] && !M_.long_fired && p == (enum Present)-1) { kb_alt_[0] = 0; p = P_FAST; }   /* a tap beside the accents */
+            if (M_.have_pressed) screen_mark_dirty(on_screen(M_.pressed.r));
+            M_.have_pressed = 0;
+            if (p == (enum Present)-1 && pending == (enum Present)-1) p = P_UPDATE; /* undo feedback */
+            if (p != (enum Present)-1) pending = p;
+        }
+    }
+    if (quit_) return;
+    if (M_.down && !M_.long_checked && !M_.moved_far && !sleeping_ && sheet_.kind == SH_NONE && (TOP.v != V_KEYBOARD || M_.key.act == A_KEY) &&
+        now_ms() - M_.down_at > (M_.key.act == A_KEY ? 420 : 550)) {
+        M_.long_checked = 1;
+        Hit *h = M_.key.act == A_KEY ? &M_.key : hit_at(M_.dx0, M_.dy0);
+        if (M_.key.act == A_KEY && M_.key.arg == KC_DEL) {
+            M_.long_fired = 1;
+            M_.repeat_at = now_ms();
+        } else if (M_.key.act == A_KEY ? kb_hold(h) : h && long_press(h)) {
+            M_.long_fired = 1;
+            if (M_.have_pressed) screen_mark_dirty(on_screen(M_.pressed.r));
+            M_.have_pressed = 0;
+            pending = M_.key.act == A_KEY ? P_FAST : P_UPDATE;
+        }
+    }
+    if (M_.repeat_at > 0 && M_.down && now_ms() >= M_.repeat_at) {   /* letters first, then whole words */
+        if (kb_delete(++M_.repeats > 12)) { kb_changed(); pending = P_FAST; }
+        M_.repeat_at = now_ms() + (M_.repeats > 12 ? 320 : 110);
+    }
+    if (toast_[0] && now_ms() >= toast_until) {
+        toast_[0] = 0;
+        if (pending == (enum Present)-1) pending = P_UPDATE;
+    }
+    if (pending != (enum Present)-1) {
+        show(pending);
+        status_signature(M_.sig, sizeof M_.sig);
+    }
+
+    if (volpanel_ && now_ms() - volpanel_at > 6000) {
+        volpanel_ = 0;
+        show(P_UPDATE);
+        status_signature(M_.sig, sizeof M_.sig);
+    }
+    if (now_ms() >= M_.next_tick) {
+        status_refresh();
+        power_tick();
+        sound_follow();
+        if (TOP.v == V_PANEL && !sleeping_ && now_ms() - pn_refreshed_ > 2500) panel_refresh();
+        if (!sleeping_ && bt_sheet_tick()) { show(P_UPDATE); status_signature(M_.sig, sizeof M_.sig); }
+        if (!sleeping_ && home_tick()) { show(P_UPDATE); status_signature(M_.sig, sizeof M_.sig); }
+        if (!sleeping_ && sb_on()) {   /* the strip's clock: one quiet redraw a minute */
+            static long shown_min = -1;
+            long m = (long)(time(NULL) / 60);
+            if (shown_min >= 0 && m != shown_min) { show(P_UPDATE); status_signature(M_.sig, sizeof M_.sig); }
+            shown_min = m;
+        }
+        int up = net_up(), force = srv_poll();
+        if (up != wifi_ok_) {
+            wifi_ok_ = up;
+            sb_read_min_ = -1;
+            if (up) servers_autosync();
+            if (TOP.v == V_SEARCH || TOP.v == V_ALBUM || TOP.v == V_PLAYLIST || TOP.v == V_SERVERS || sb_on()) force = 1;
+        }
+        if (!sleeping_ && online_poll()) force = 1;
+        if (!sleeping_ && listen_poll()) force = 1;
+        if (TOP.v == V_UPLOAD && backup_arrived()) force = 1;
+        if (!sleeping_ && lookup_poll()) force = 1;
+        if (!sleeping_ && tags_poll()) force = 1;
+        if (!sleeping_ && lib_reload_if_dirty()) force = 1;
+        status_signature(M_.nsig, sizeof M_.nsig);
+        if (force || strcmp(M_.nsig, M_.sig)) {
+            show(sleeping_ ? P_NAV : P_UPDATE);
+            strcpy(M_.sig, M_.nsig);
+        }
+        int fast = !sleeping_ && ((TOP.v == V_NOW && (S.fetch >= 0 || (S.st == ST_PLAYING && cfg.progress_rate == PROGRESS_SECOND))) ||
+                                 TOP.v == V_UPLOAD || TOP.v == V_SERVERS || TOP.v == V_SRV_ADD || on_server_page() || TOP.v == V_PANEL || online_busy() ||
+                                 listen_busy() || lookup_waiting() || tags_busy() || (TOP.v == V_NOW && S.live == 2));
+        if (redraw_at_ && !sleeping_ && now_ms() >= redraw_at_) {
+            redraw_at_ = 0;
+            if (atoi(fl_saved) > 0) {
+                char cmd[96];
+                snprintf(cmd, sizeof cmd, "lipc-set-prop com.lab126.powerd flIntensity %d 2>/dev/null", atoi(fl_saved));
+                run_cmd(cmd, NULL, 0);
+            }
+            show(P_FLASH);
+        }
+        /* the sleep screen by itself, after a while untouched */
+        if (sleep_in() <= 0) {
+            if (S.st != ST_PLAYING && power_busy() && TOP.v != V_UPLOAD) last_touch_ = now_ms();   /* a download first; look again later */
+            else {
+                if (TOP.v == V_UPLOAD) pop();
+                go_to_sleep(1);
+                status_signature(M_.sig, sizeof M_.sig);
+            }
+        }
+        if (suspend_in() <= 0) {
+            if (power_busy()) slept_at_ = now_ms() + 20000;
+            else power_release();
+        }
+        M_.next_tick = now_ms() + next_look(fast);
+        if (redraw_at_) M_.next_tick = MIN(M_.next_tick, redraw_at_ + 10);
+    }
+}
+
+int ui_main(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    if (ui_open()) return 1;
     while (!quit_) {
         struct pollfd fds[6];
         int nf = input_pollfds(fds, 4), iw = -1, ie = -1;
         if (watch_fd_ >= 0) { iw = nf; fds[nf++] = (struct pollfd){ watch_fd_, POLLIN, 0 }; }
         if (wait_fd_ >= 0) { ie = nf; fds[nf++] = (struct pollfd){ wait_fd_, POLLIN, 0 }; }
-        int timeout = (int)MAX(0, next_tick - now_ms());
-        if (down && !long_checked && !moved_far) timeout = MIN(timeout, 50);
-        if (repeat_at > 0 && down) timeout = MIN(timeout, (int)MAX(0, repeat_at - now_ms()));
-        if (toast_[0]) timeout = MIN(timeout, (int)MAX(0, toast_until - now_ms()) + 10);
-        int got = poll(fds, nf, timeout);
-        if (got > 0 && iw >= 0 && fds[iw].revents) { watch_read(); next_tick = MIN(next_tick, now_ms()); }
-        int opened = got > 0 && ie >= 0 && fds[ie].revents;
-
-        InputEvent ev[32];
-        int n = input_read(ev, 32);
-        if (opened && sleeping_ && n == 0) {   /* woken by its cover, not by our button */
-            char b[128];
-            if (read(wait_fd_, b, sizeof b) > 0) { last_touch_ = now_ms(); wake_up(); status_signature(sig, sizeof sig); }
-            else wait_stop();
-        }
-        if (n > 0) {
-            if (lazy()) next_tick = now_ms();
-            last_touch_ = now_ms();
-        }
-        enum Present pending = -1;
-        for (int i = 0; i < n; i++) {
-            InputEvent *e = &ev[i];
-            if (e->type == IN_POWER) {
-                if (sleeping_) wake_up(); else go_to_sleep(0);
-                next_tick = now_ms();
-                down = 0; have_pressed = 0;
-                continue;
-            }
-            if (sleeping_ && sleep_soft_ && e->type == IN_DOWN) { wake_up(); next_tick = now_ms(); down = 0; have_pressed = 0; swallow_up = 1; continue; }
-            if (sleeping_) continue;
-            e->x = (int)gfx_unpx(e->x);
-            e->y = (int)gfx_unpx(e->y);
-            if (swallow_up) { if (e->type == IN_UP) swallow_up = 0; continue; }   /* the tap that woke it does nothing else */
-            if (sb_on()) e->y -= SB_H;   /* touches line up with the shifted page */
-            if (e->type == IN_DOWN) {
-                down = 1; dx0 = e->x; dy0 = e->y; down_at = now_ms();
-                long_fired = long_checked = moved_far = 0;
-                Hit *h = hit_at(e->x, e->y);
-                key = h && h->act == A_KEY ? *h : (Hit){ 0 };
-                repeat_at = 0;
-                repeats = 0;
-                have_pressed = 0;
-                dragging = h && sheet_.kind == SH_NONE && is_draggable(h);
-                if (dragging) { drag_hit = *h; long_checked = 1; }
-                if (h && h->fb && h->r.w * h->r.h < 1300 * 200) {
-                    pressed = *h;
-                    have_pressed = 1;
-                    screen_feedback(on_screen(h->r));
-                }
-            } else if (e->type == IN_MOVE && down) {
-                if (abs(e->x - dx0) > 40 || abs(e->y - dy0) > 40) moved_far = 1;
-                if (dragging && now_ms() - drag_shown > 120) {   /* e-ink can't keep up with every move */
-                    enum Present p = drag_preview(&drag_hit, e->x, e->y);
-                    if (p != (enum Present)-1) { show(p); status_signature(sig, sizeof sig); drag_shown = now_ms(); }
-                }
-            } else if (e->type == IN_UP && down && dragging) {
-                down = 0;
-                dragging = 0;
-                drag_y_ = e->y;
-                enum Present p = act(&drag_hit, e->x);
-                pending = p != (enum Present)-1 ? p : P_UPDATE;
-            } else if (e->type == IN_UP && down) {
-                down = 0;
-                int ddx = e->x - dx0, ddy = e->y - dy0;
-                (void)down_at;
-                enum Present p = -1;
-                repeat_at = 0;
-                if (long_fired) {
-                    /* the press already opened its menu; lifting on an accent picks it */
-                    Hit *h = kb_alt_[0] ? hit_at(e->x, e->y) : NULL;
-                    if (h && h->act == A_KB_ALT) p = act(h, e->x);
-                } else if (key.act == A_KEY && abs(ddx) < 130 && abs(ddy) < 130) {
-                    p = act(&key, e->x);   /* a quick tap may slide: the key it landed on counts */
-                } else if (sheet_.kind != SH_NONE || TOP.v == V_KEYBOARD) {
-                    if (sheet_.kind != SH_NONE && ddy > 200 && ddy > 2 * abs(ddx)) { sheet_close(); p = P_UPDATE; }
-                    else if (abs(ddx) < 40 && abs(ddy) < 40) { Hit *h = hit_at(dx0, dy0); if (h) p = act(h, e->x); }
-                } else if (TOP.v == V_PANEL && TOP.id == 0 && ddy < -150 && -ddy > 2 * abs(ddx)) {
-                    while (TOP.v == V_PANEL) depth_--;
-                    p = P_NAV;   /* swipe up: the panel goes away */
-                } else if (dy0 < 100 && ddy > 150 && ddy > 2 * abs(ddx) && TOP.v != V_PANEL) {
-                    open_panel(); p = P_NAV;   /* swipe down from the top edge: the quick panel */
-                } else if (depth_ > 1 && ((dx0 < 70 && ddx > 140) || (dx0 > W - 70 && ddx < -140)) && abs(ddx) > 2 * abs(ddy)) {
-                    volpanel_ = 0; pop(); p = P_NAV;   /* swipe in from either side edge: back */
-                } else if (dy0 > H - (sb_on() ? SB_H : 0) - 90 && ddy < -150 && -ddy > 2 * abs(ddx)) {
-                    open_home_sheet(); p = P_UPDATE;   /* swipe up from the bottom edge: where to? */
-                } else if (abs(ddx) > 140 && abs(ddx) > 2 * abs(ddy)) {
-                    /* horizontal swipe: page through lists, change track on Now Playing */
-                    if (TOP.v == V_NOW) { ipcf(ddx < 0 ? "NEXT" : "PREV"); status_refresh(); p = P_UPDATE; }
-                    else { page_turn(ddx < 0 ? 1 : -1); p = P_NAV; }
-                } else if (ddy > 200 && ddy > 2 * abs(ddx) && (TOP.v == V_NOW || TOP.v == V_QUEUE)) {
-                    pop(); p = P_NAV;
-                } else if (abs(ddx) < 40 && abs(ddy) < 40) {
-                    Hit *h = hit_at(dx0, dy0);
-                    if (h) p = act(h, e->x);
-                }
-                if (kb_alt_[0] && !long_fired && p == (enum Present)-1) { kb_alt_[0] = 0; p = P_FAST; }   /* a tap beside the accents */
-                if (have_pressed) screen_mark_dirty(on_screen(pressed.r));
-                have_pressed = 0;
-                if (p == (enum Present)-1 && pending == (enum Present)-1) p = P_UPDATE; /* undo feedback */
-                if (p != (enum Present)-1) pending = p;
-            }
-        }
-        if (quit_) break;
-        if (down && !long_checked && !moved_far && !sleeping_ && sheet_.kind == SH_NONE && (TOP.v != V_KEYBOARD || key.act == A_KEY) &&
-            now_ms() - down_at > (key.act == A_KEY ? 420 : 550)) {
-            long_checked = 1;
-            Hit *h = key.act == A_KEY ? &key : hit_at(dx0, dy0);
-            if (key.act == A_KEY && key.arg == KC_DEL) {
-                long_fired = 1;
-                repeat_at = now_ms();
-            } else if (key.act == A_KEY ? kb_hold(h) : h && long_press(h)) {
-                long_fired = 1;
-                if (have_pressed) screen_mark_dirty(on_screen(pressed.r));
-                have_pressed = 0;
-                pending = key.act == A_KEY ? P_FAST : P_UPDATE;
-            }
-        }
-        if (repeat_at > 0 && down && now_ms() >= repeat_at) {   /* letters first, then whole words */
-            if (kb_delete(++repeats > 12)) { kb_changed(); pending = P_FAST; }
-            repeat_at = now_ms() + (repeats > 12 ? 320 : 110);
-        }
-        if (toast_[0] && now_ms() >= toast_until) {
-            toast_[0] = 0;
-            if (pending == (enum Present)-1) pending = P_UPDATE;
-        }
-        if (pending != (enum Present)-1) {
-            show(pending);
-            status_signature(sig, sizeof sig);
-        }
-
-        if (volpanel_ && now_ms() - volpanel_at > 6000) {
-            volpanel_ = 0;
-            show(P_UPDATE);
-            status_signature(sig, sizeof sig);
-        }
-        if (now_ms() >= next_tick) {
-            status_refresh();
-            power_tick();
-            sound_follow();
-            if (TOP.v == V_PANEL && !sleeping_ && now_ms() - pn_refreshed_ > 2500) panel_refresh();
-            if (!sleeping_ && bt_sheet_tick()) { show(P_UPDATE); status_signature(sig, sizeof sig); }
-            if (!sleeping_ && home_tick()) { show(P_UPDATE); status_signature(sig, sizeof sig); }
-            if (!sleeping_ && sb_on()) {   /* the strip's clock: one quiet redraw a minute */
-                static long shown_min = -1;
-                long m = (long)(time(NULL) / 60);
-                if (shown_min >= 0 && m != shown_min) { show(P_UPDATE); status_signature(sig, sizeof sig); }
-                shown_min = m;
-            }
-            int up = net_up(), force = srv_poll();
-            if (up != wifi_ok_) {
-                wifi_ok_ = up;
-                sb_read_min_ = -1;
-                if (up) servers_autosync();
-                if (TOP.v == V_SEARCH || TOP.v == V_ALBUM || TOP.v == V_PLAYLIST || TOP.v == V_SERVERS || sb_on()) force = 1;
-            }
-            if (!sleeping_ && online_poll()) force = 1;
-            if (!sleeping_ && listen_poll()) force = 1;
-            if (TOP.v == V_UPLOAD && backup_arrived()) force = 1;
-            if (!sleeping_ && lookup_poll()) force = 1;
-            if (!sleeping_ && tags_poll()) force = 1;
-            if (!sleeping_ && lib_reload_if_dirty()) force = 1;
-            status_signature(nsig, sizeof nsig);
-            if (force || strcmp(nsig, sig)) {
-                show(sleeping_ ? P_NAV : P_UPDATE);
-                strcpy(sig, nsig);
-            }
-            int fast = !sleeping_ && ((TOP.v == V_NOW && (S.fetch >= 0 || (S.st == ST_PLAYING && cfg.progress_rate == PROGRESS_SECOND))) ||
-                                     TOP.v == V_UPLOAD || TOP.v == V_SERVERS || TOP.v == V_SRV_ADD || on_server_page() || TOP.v == V_PANEL || online_busy() ||
-                                     listen_busy() || lookup_waiting() || tags_busy() || (TOP.v == V_NOW && S.live == 2));
-            if (redraw_at_ && !sleeping_ && now_ms() >= redraw_at_) {
-                redraw_at_ = 0;
-                if (atoi(fl_saved) > 0) {
-                    char cmd[96];
-                    snprintf(cmd, sizeof cmd, "lipc-set-prop com.lab126.powerd flIntensity %d 2>/dev/null", atoi(fl_saved));
-                    run_cmd(cmd, NULL, 0);
-                }
-                show(P_FLASH);
-            }
-            /* the sleep screen by itself, after a while untouched */
-            if (sleep_in() <= 0) {
-                if (S.st != ST_PLAYING && power_busy() && TOP.v != V_UPLOAD) last_touch_ = now_ms();   /* a download first; look again later */
-                else {
-                    if (TOP.v == V_UPLOAD) pop();
-                    go_to_sleep(1);
-                    status_signature(sig, sizeof sig);
-                }
-            }
-            if (suspend_in() <= 0) {
-                if (power_busy()) slept_at_ = now_ms() + 20000;
-                else power_release();
-            }
-            next_tick = now_ms() + next_look(fast);
-            if (redraw_at_) next_tick = MIN(next_tick, redraw_at_ + 10);
-        }
+        int got = poll(fds, nf, ui_wait());
+        ui_turn(got > 0 && iw >= 0 && fds[iw].revents, got > 0 && ie >= 0 && fds[ie].revents);
     }
 
     logmsg("ui closing");
@@ -1574,3 +1609,6 @@ int ui_main(int argc, char **argv)
 }
 
 #include "ui_snapshot.c"
+#ifdef SLEEVE_WEB
+#include "../web/player.c"
+#endif

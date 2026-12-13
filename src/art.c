@@ -9,6 +9,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifdef SLEEVE_WEB
+#define CALLER NULL
+#else
+#define CALLER __builtin_return_address(0)
+#endif
+
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_PNG
@@ -270,7 +276,7 @@ cairo_surface_t *art_drawn(uint32_t key, const char *title, const char *artist, 
 cairo_surface_t *art_album(Library *lib, int album, int size)
 {
     if (album < 0 || album >= lib->nalbums_all) {
-        logmsg("art: album %d out of range (%d albums) from %p", album, lib->nalbums_all, __builtin_return_address(0));
+        logmsg("art: album %d out of range (%d albums) from %p", album, lib->nalbums_all, CALLER);
         return art_drawn(0, "", "", size, 1);
     }
     Album *al = &lib->albums[album];

@@ -1,21 +1,25 @@
 #include "gfx.h"
 #include "common.h"
 
+#ifndef SLEEVE_WEB
 #include <cairo-ft.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <hb.h>
 #include <hb-ft.h>
+#endif
 
 #include <fcntl.h>
-#ifndef SLEEVE_HOST
+#if !defined(SLEEVE_HOST) && !defined(SLEEVE_WEB)
 #include <linux/fb.h>
 #endif
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#ifndef SLEEVE_WEB
 #include <sys/mman.h>
+#endif
 #include <unistd.h>
 
 int W, H;
@@ -26,6 +30,7 @@ static int PW, PH;         /* the panel itself; W and H shrink as text grows */
 /* eink/mtk-kindle.h, which mirrors the kernel's hwtcon_ioctl_cmd.h.       */
 /* ===================================================================== */
 
+#ifndef SLEEVE_WEB
 struct mxcfb_rect { uint32_t top, left, width, height; };
 struct mxcfb_alt_buffer_data {
     uint32_t phys_addr, width, height;
@@ -52,6 +57,7 @@ struct mxcfb_update_marker_data { uint32_t update_marker, collision_test; };
 
 #define MXCFB_SEND_UPDATE_MTK          _IOW('F', 0x2E, struct mxcfb_update_data_mtk)
 #define MXCFB_WAIT_FOR_UPDATE_COMPLETE _IOWR('F', 0x2F, struct mxcfb_update_marker_data)
+#endif
 #define WF_DU   1
 #define WF_GC16 2
 #define WF_GL16 3
@@ -82,6 +88,13 @@ static int nforced;
 #define ioctl(...) 0
 #endif
 
+#ifdef SLEEVE_WEB
+static void epd_update(Rect r, int wf, int full, int wait)
+{
+    (void)wait;
+    if (r.w > 0 && r.h > 0) web_epd(fbmem, fbstride, r.x, r.y, r.w, r.h, wf, full);
+}
+#else
 static void epd_update(Rect r, int wf, int full, int wait)
 {
     if (r.w <= 0 || r.h <= 0) return;
@@ -105,9 +118,11 @@ static void epd_update(Rect r, int wf, int full, int wait)
     }
 }
 
+#endif
+
 static void canvas_setup(void);
 
-#ifdef SLEEVE_HOST
+#if defined(SLEEVE_HOST) || defined(SLEEVE_WEB)
 int screen_open(void)
 {
     PW = 1272; PH = 1696; fbstride = PW;
@@ -117,6 +132,7 @@ int screen_open(void)
     return 0;
 }
 void screen_close(void) {}
+#ifndef SLEEVE_WEB
 void gfx_snapshot(const char *path)
 {
     cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, PW, PH);
@@ -128,6 +144,7 @@ void gfx_snapshot(const char *path)
     cairo_surface_write_to_png(s, path);
     cairo_surface_destroy(s);
 }
+#endif
 #else
 int screen_open(void)
 {
@@ -161,12 +178,14 @@ static void canvas_setup(void)
 {
     canvas = cairo_image_surface_create(CAIRO_FORMAT_RGB24, PW, PH);
     cr_ = cairo_create(canvas);
+#ifndef SLEEVE_WEB
     cairo_font_options_t *fo = cairo_font_options_create();
     cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
     cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_SLIGHT);
     cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_OFF);
     cairo_set_font_options(cr_, fo);
     cairo_font_options_destroy(fo);
+#endif
 
     shown = xmalloc((size_t)PW * PH);
     next_ = xmalloc((size_t)PW * PH);
@@ -350,6 +369,25 @@ void gray(cairo_t *cr, int v)
 /* Text                                                                    */
 /* ===================================================================== */
 
+#ifdef SLEEVE_WEB   /* the page has the same fonts and lays the letters out itself */
+int fonts_load(const char *dir) { (void)dir; return 0; }
+typedef struct { char *g; int n; double width; } Run;
+
+static Run shape(const Style *st, const char *s, int len)
+{
+    Run r = { .n = len < 0 ? (int)strlen(s) : len };
+    r.g = xmalloc((size_t)r.n + 1);
+    memcpy(r.g, s, (size_t)r.n);
+    r.g[r.n] = 0;
+    r.width = web_text_width(st->font, st->size, st->tracking * st->size, st->tabular, r.g, r.n);
+    return r;
+}
+
+static void draw_run(cairo_t *cr, const Style *st, Run *r, double x, double y)
+{
+    if (r->n) web_text_draw(cr, st->font, st->size, st->tracking * st->size, st->tabular, r->g, r->n, x, y);
+}
+#else
 static const char *font_files[F_COUNT] = {
     "Fraunces-Display.ttf", "Fraunces-DisplayItalic.ttf", "Fraunces-Text.ttf",
     "Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf",
@@ -429,6 +467,7 @@ static void draw_run(cairo_t *cr, const Style *st, Run *run, double x, double y)
     cairo_set_font_size(cr, st->size);
     cairo_show_glyphs(cr, run->g, run->n);
 }
+#endif
 
 double text_w(const Style *st, const char *s)
 {
