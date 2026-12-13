@@ -56,7 +56,7 @@
 
   <section id="app" class="hidden">
     <h1>Add music</h1>
-    <p class="sub">Files go into the Kindle's <b>music</b> folder, keeping your folders. MP3, FLAC, Ogg, Oga, Opus, M4A, M4B, AAC and WAV, plus <b>.lrc</b> lyrics, cover images and .m3u/.m3u8 playlists.</p>
+    <p class="sub">Files go into the Kindle's <b>music</b> folder, keeping your folders. MP3, FLAC, Ogg, Oga, Opus, M4A, M4B, AAC and WAV, plus <b>.lrc</b> lyrics, cover images and .m3u/.m3u8 playlists. A newer Sleeve zip can go here too: the Kindle then offers to install it.</p>
     <div id="drop" class="drop">
       <strong>Drop files or folders here</strong>
       <span class="folder">Optional: put them in a folder named</span>
@@ -118,6 +118,7 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let code = sessionStorage.getItem('sleeve-code') || '';
+const UPD = /(^|\/)Sleeve-\d[^\/]*\.zip$/;   // a newer Sleeve
 const OK = /\.(mp3|flac|wav|ogg|oga|opus|m4a|m4b|aac|lrc|m3u8?|jpe?g|png)$/i;
 
 function api(method, path, body, onprogress) {
@@ -180,7 +181,7 @@ const queue = [];
 let busy = false;
 function add(file, rel) {
   rel = (rel || file.webkitRelativePath || file.name).replace(/^\/+/, '');
-  if (!OK.test(rel) || rel.split('/').some((p) => p.startsWith('.'))) return;
+  if (!(OK.test(rel) || UPD.test(rel)) || rel.split('/').some((p) => p.startsWith('.'))) return;
   const dest = $('dest').value.trim().replace(/[\/\\]+/g, ' ').replace(/^\.+/, '');
   if (dest) rel = dest + '/' + rel;
   const li = document.createElement('li');

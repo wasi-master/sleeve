@@ -875,9 +875,15 @@ static void open_upload(void)
     push(V_UPLOAD, 0);
 }
 
-/* A backup came from the phone: show it, with Restore beside it. */
+/* A backup or an update came from the phone: show it, with its button. */
 static int backup_arrived(void)
 {
+    if (upload_take_update()) {
+        pop();
+        open_settings_page(PG_ABOUT);
+        toast("The update is here. Tap Install");
+        return 1;
+    }
     if (!upload_take_backup()) return 0;
     pop();
     if (TOP.v != V_SETTINGS || TOP.id != PG_BACKUP) open_settings_page(PG_BACKUP);

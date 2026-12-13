@@ -270,6 +270,7 @@ static const int tab_order[NTABS] = { TAB_RECENT, TAB_ALBUMS, TAB_ARTISTS, TAB_S
 static const char *tab_names[NTABS] = { "Albums", "Artists", "Songs", "Playlists", "Folders", "Recent", "Genres", "Podcasts", "Radio" };
 static int sleeping_, volpanel_;
 static double volpanel_at;
+static int exit_code_;
 static int quit_, restart_;   /* restart_: start over once everything is closed */
 static char ctx_kind[32] = "QUEUE", ctx_name[256] = "";
 
@@ -847,6 +848,7 @@ static void row_divider(cairo_t *cr, double y)
 
 #include "ui_sheet.c"
 
+#include "ui_update.c"
 #include "ui_settings.c"
 
 #include "ui_info.c"
@@ -1358,6 +1360,7 @@ static int ui_open(void)
     if (TOP.v == V_LIBRARY && tab_ == TAB_PODCASTS) podcasts_shown();
     status_refresh();
     if (S.st == ST_PLAYING && lib->ntracks && cfg.start_view == START_NOW) push(V_NOW, 0);
+    update_greet();
     show(P_FLASH);
     servers_autosync();
 
@@ -1605,7 +1608,7 @@ int ui_main(int argc, char **argv)
         execl("/proc/self/exe", "sleeve", "ui", (char *)NULL);
     }
 #endif
-    return 0;
+    return exit_code_;
 }
 
 #include "ui_snapshot.c"

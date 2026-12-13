@@ -356,6 +356,14 @@ static int settings_rows(int page, SRow *r)
     SRow ab = { .label = "Sleeve " SLEEVE_VERSION };
     snprintf(ab.sub, sizeof ab.sub, "A music player for Kindle");
     r[n++] = ab;
+    update_look();
+    if (upd_zip_[0]) {
+        static char ul[40];
+        snprintf(ul, sizeof ul, "Update to %s", upd_ver_);
+        SRow up = { .label = ul, .id = SET_UPDATE, .button = "Install" };
+        snprintf(up.sub, sizeof up.sub, "Sleeve closes and opens again");
+        r[n++] = up;
+    }
     SRow li = { .label = "Licences" };
     snprintf(li.sub, sizeof li.sub, "In extensions/sleeve/licenses");
     r[n++] = li;
@@ -558,6 +566,7 @@ static IconFn row_icon(const SRow *r)
     case SET_BACKUP: return ic_download;
     case SET_BACKUP_SIGNINS: return ic_lock;
     case SET_RESTORE: return ic_doc;
+    case SET_UPDATE: return ic_download;
     case SET_POD_AUTODL: return ic_download;
     case SET_POD_DELETE: return ic_trash;
     case SET_POD_SPEED: return ic_speed;
@@ -967,6 +976,10 @@ static enum Present settings_act(int v, int dir)
         restart_ = quit_ = 1;   /* everything is read again from the start */
         return P_UPDATE;
     }
+    case SET_UPDATE:
+        if (tags_busy()) { toast("Wait for the tags to be saved"); return P_UPDATE; }
+        update_start();
+        return P_UPDATE;
     case SET_RESET:
         if (!confirmed(id, "reset every setting")) return P_UPDATE;
         settings_reset();

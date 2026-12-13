@@ -75,9 +75,29 @@ lipc-set-prop com.lab126.powerd preventScreenSaver 1
 
 # Run from a copy in RAM: /mnt/us is a FUSE filesystem, and replacing
 # bin/sleeve there while it runs crashes it. The daemon does the same.
-RUN="$BIN"
-if cp "$BIN" /var/tmp/sleeve-ui.new 2>/dev/null && mv /var/tmp/sleeve-ui.new /var/tmp/sleeve-ui; then
-    RUN=/var/tmp/sleeve-ui
-fi
-SLEEVE_APP_DIR="$DIR" LD_LIBRARY_PATH="$DIR/lib" "$RUN" ui
-echo "ui exit: $?"
+run_ui() {
+    RUN="$BIN"
+    if cp "$BIN" /var/tmp/sleeve-ui.new 2>/dev/null && mv /var/tmp/sleeve-ui.new /var/tmp/sleeve-ui; then
+        RUN=/var/tmp/sleeve-ui
+    fi
+    SLEEVE_APP_DIR="$DIR" LD_LIBRARY_PATH="$DIR/lib" "$RUN" ui
+    code=$?
+    echo "ui exit: $code"
+}
+
+# 42: an update is to be put in place (Settings, About & reset). Sleeve opens again after
+# it, the new version or, if that failed, the old one. The braces make the shell
+# read all of this first: the update replaces this very file.
+{
+    run_ui
+    if [ "$code" = 42 ] && [ -f /mnt/us/.sleeve/update ]; then
+        zip="$(cat /mnt/us/.sleeve/update)"
+        rm -f /mnt/us/.sleeve/update
+        cp "$DIR/install.sh" /var/tmp/sleeve-install.sh
+        if said="$(SLEEVE_UPDATING=1 sh /var/tmp/sleeve-install.sh "$zip" 2>&1)"; then rm -f "$zip"
+        else echo "$said" | tail -n 1 >/mnt/us/.sleeve/update-failed; fi
+        echo "$said"
+        run_ui
+    fi
+    exit 0
+}

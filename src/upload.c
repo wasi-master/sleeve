@@ -36,7 +36,7 @@ static pthread_mutex_t mu_ = PTHREAD_MUTEX_INITIALIZER;
 static int lsock_ = -1, port_, stop_;
 static char code_[8];
 static UploadStatus st_;
-static int got_backup_;
+static int got_backup_, got_update_;
 
 static void set_current(const char *name, long long done, long long total)
 {
@@ -141,6 +141,12 @@ static int safe_rel(const char *p)
     return 1;
 }
 
+#ifdef SLEEVE_HOST
+#define DRIVE DATA_DIR "/.."
+#else
+#define DRIVE "/mnt/us"
+#endif
+
 static int allowed_ext(const char *p)
 {
     static const char *ok[] = { ".mp3", ".flac", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".m4b", ".aac",
@@ -206,16 +212,26 @@ static void api_list(int fd)
     free(buf);
 }
 
+/* "Sleeve-1.2.3.zip", in whatever folder: goes onto the drive itself, where
+ * ui_update.c and the installer look for it. */
+static const char *update_name(const char *rel)
+{
+    const char *n = strrchr(rel, '/') ? strrchr(rel, '/') + 1 : rel, *d = strrchr(n, '.');
+    return !strncmp(n, "Sleeve-", 7) && n[7] >= '0' && n[7] <= '9' && d && !strcasecmp(d, ".zip") ? n : NULL;
+}
+
 static void api_put(Conn *c, const char *rel, long long len)
 {
-    if (!safe_rel(rel) || !allowed_ext(rel)) { reply_text(c->fd, 400, "That file type or name isn't accepted"); return; }
+    const char *upd = update_name(rel);
+    if (!safe_rel(rel) || (!upd && !allowed_ext(rel))) { reply_text(c->fd, 400, "That file type or name isn't accepted"); return; }
     struct statvfs v;
     if (!statvfs(MUSIC_DIR, &v) && (long long)v.f_bavail * v.f_frsize < len + (64LL << 20)) {
         reply_text(c->fd, 507, "The Kindle is out of space");
         return;
     }
     char path[1200], part[1220];
-    snprintf(path, sizeof path, "%s/%s", MUSIC_DIR, rel);
+    if (upd) snprintf(path, sizeof path, "%s/%s", DRIVE, upd);
+    else snprintf(path, sizeof path, "%s/%s", MUSIC_DIR, rel);
     char *slash = strrchr(path, '/');
     *slash = 0;
     mkdir_p(path);
@@ -250,7 +266,7 @@ static void api_put(Conn *c, const char *rel, long long len)
     }
     pthread_mutex_lock(&mu_);
     st_.files_done++;
-    st_.changed = 1;
+    if (upd) got_update_ = 1; else st_.changed = 1;
     snprintf(st_.last, sizeof st_.last, "%s", name);
     st_.current[0] = 0;
     pthread_mutex_unlock(&mu_);
@@ -450,6 +466,15 @@ void upload_stop(void)
     st_.running = 0;
     pthread_mutex_unlock(&mu_);
     logmsg("upload: stopped");
+}
+
+int upload_take_update(void)
+{
+    pthread_mutex_lock(&mu_);
+    int g = got_update_;
+    got_update_ = 0;
+    pthread_mutex_unlock(&mu_);
+    return g;
 }
 
 int upload_take_backup(void)

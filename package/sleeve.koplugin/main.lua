@@ -7,6 +7,7 @@
 -- and repaints.
 local Device = require("device")
 local Dispatcher = require("dispatcher")
+local InfoMessage = require("ui/widget/infomessage")
 local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -17,6 +18,7 @@ local T = require("ffi/util").template
 local DIR = "/mnt/us/extensions/sleeve"
 local LAUNCHER = DIR .. "/launch.sh"
 local BIN = DIR .. "/bin/sleeve"
+local HERE = debug.getinfo(1, "S").source:match("^@(.*/)") or "./"
 
 local Sleeve = WidgetContainer:extend{
     name = "sleeve",
@@ -123,7 +125,26 @@ local function sleep_label(s)
     return T(_("Sleep timer: %1 min left"), math.ceil(s.sleep / 60))
 end
 
+-- The plugin was put in by itself: fetch the player.
+local function install()
+    local NetworkMgr = require("ui/network/manager")
+    NetworkMgr:runWhenOnline(function()
+        local wait = InfoMessage:new{ text = _("Installing Sleeve. This takes a minute.") }
+        UIManager:show(wait)
+        UIManager:forceRePaint()
+        local f = io.popen("sh '" .. HERE .. "install.sh' 2>&1")
+        local said = f and f:read("*a") or ""
+        if f then f:close() end
+        UIManager:close(wait)
+        UIManager:show(InfoMessage:new{ text = said:match("([^\n]+)%s*$") or _("Nothing happened.") })
+    end)
+end
+
 function Sleeve:addToMainMenu(menu_items)
+    if not io.open(BIN) then
+        menu_items.sleeve = { text = _("Install Sleeve music player"), sorting_hint = "tools", callback = install }
+        return
+    end
     local function refresh(menu)
         if menu then menu:updateItems() end
     end

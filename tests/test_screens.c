@@ -260,6 +260,27 @@ static void backups(void)
     depth_ = 1;
 }
 
+static void updates(void)
+{
+    depth_ = 0; push(V_LIBRARY, 0); push(V_SETTINGS, PG_ROOT);
+    open_settings_page(PG_ABOUT);
+    show(P_NAV);
+    CHECK(!tap(A_SET, SET_UPDATE << 8), "no update, no row");
+    const char *z[] = { "Sleeve-0.0.9.zip", "Sleeve-98.2.0.zip", "Sleeve-99.0.1 (1).zip", "Sleeve-x.zip", "Sleeve-99.5.txt" };
+    for (int i = 0; i < 5; i++) { char p[500]; snprintf(p, sizeof p, "%s/%s", DRIVE, z[i]); FILE *f = fopen(p, "w"); fclose(f); }
+    update_greet();
+    CHECK(strstr(toast_, "99.0.1"), "said so: %s", toast_);
+    show(P_NAV);
+    CHECK(tap(A_SET, SET_UPDATE << 8) && quit_ && exit_code_ == UPDATE_CODE, "leaves to install it: %s", toast_);
+    char *d;
+    CHECK(!read_file(UPDATE_FILE, &d, NULL) && strstr(d, "Sleeve-99.0.1 (1).zip"), "names the zip");
+    quit_ = exit_code_ = 0;
+    FILE *f = fopen(UPDATE_FAILED_FILE, "w"); fputs("The zip is damaged.\n", f); fclose(f);
+    update_greet();
+    CHECK(!strcmp(toast_, "The zip is damaged.") && access(UPDATE_FAILED_FILE, F_OK), "says what went wrong, once: %s", toast_);
+    depth_ = 1;
+}
+
 int main(void)
 {
     pthread_t th;
@@ -284,6 +305,9 @@ int main(void)
     before = fails;
     backups();
     printf("%s  backup page\n", fails > before ? "FAIL" : "ok  ");
+    before = fails;
+    updates();
+    printf("%s  update from a zip\n", fails > before ? "FAIL" : "ok  ");
     printf("%d failed\n", fails);
     return fails != 0;
 }

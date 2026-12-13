@@ -157,6 +157,7 @@ void upload_stop(void) { up_.running = 0; }
 void upload_status(UploadStatus *out) { *out = up_; }
 int  upload_take_changed(void) { return 0; }
 int  upload_take_backup(void) { return 0; }
+int  upload_take_update(void) { return 0; }
 
 /* ---------- left out of the demo: M4A files and decoding ---------- */
 

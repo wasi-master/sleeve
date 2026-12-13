@@ -57,15 +57,6 @@ chmod +x $D/bin/sleeve $D/launch.sh
 rm -rf dist/koreader && mkdir -p dist/koreader/plugins
 cp -R package/sleeve.koplugin dist/koreader/plugins/
 
-# Library tile: a scriptlet in documents/ with the icon inlined
-rm -rf dist/documents && mkdir -p dist/documents
-ICON=$(base64 < assets/icon/sleeve-icon.jpg | tr -d '\n')
-sed "s|@ICON@|$ICON|" package/Sleeve.sh > dist/documents/Sleeve.sh
-
-# One zip that mirrors the Kindle's USB drive: unzip onto it and eject.
-# (The optional on-Kindle helper from ./build-helper-kindle.sh is separate.)
-mkdir -p dist/zip && rm -f dist/zip/*.zip
-mkdir -p build/zip/music && cp package/music-README.txt build/zip/music/README.txt
-(cd dist && COPYFILE_DISABLE=1 zip -qr -X ../dist/zip/Sleeve-$VER.zip extensions documents koreader) 
-(cd build/zip && COPYFILE_DISABLE=1 zip -qr -X ../../dist/zip/Sleeve-$VER.zip music)
+# The tile, the zip and the other ways to install, in dist/release
+./package.sh
 ls -la build/sleeve
