@@ -1605,7 +1605,7 @@ int ui_main(int argc, char **argv)
     if (restart_) {
         logmsg("starting over");
         for (int fd = 3; fd < 64; fd++) close(fd);
-        execl("/proc/self/exe", "sleeve", "ui", (char *)NULL);
+        execl("/proc/self/exe", "sleeve-ui", "ui", (char *)NULL);
     }
 #endif
     return exit_code_;

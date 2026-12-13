@@ -15,7 +15,7 @@ SSH="ssh -o BatchMode=yes -o ConnectTimeout=8 -p $PORT $KINDLE"
 E=/mnt/us/extensions
 K=/mnt/us/.sleeve-backup
 
-if $SSH 'ps axw | grep -v grep | grep -qE "bin/sleeve ui|sleeve-ui ui"'; then
+if $SSH 'ps axw | grep -v grep | grep -qE "sleeve(-ui)? ui"'; then
   echo "Sleeve is open on the Kindle. Close it with its X first." >&2
   exit 1
 fi

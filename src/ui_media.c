@@ -879,6 +879,12 @@ static void open_upload(void)
 static int backup_arrived(void)
 {
     if (upload_take_update()) {
+        UploadStatus u;
+        upload_status(&u);
+        if (u.files_done > 1 || u.current[0]) {   /* leaving would cut off the songs still coming */
+            toast("The update is here. Install it in Settings, About");
+            return 1;
+        }
         pop();
         open_settings_page(PG_ABOUT);
         toast("The update is here. Tap Install");

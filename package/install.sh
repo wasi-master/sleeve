@@ -16,7 +16,7 @@ NEW="$R/.sleeve-new"
 say() { echo "$*"; }
 die() { say "$*"; rm -rf "$NEW"; exit 1; }
 
-is_open() { ps axw 2>/dev/null | grep -v grep | grep -qE "bin/sleeve ui|sleeve-ui ui"; }
+is_open() { ps axw 2>/dev/null | grep -v grep | grep -qE "sleeve(-ui)? ui"; }
 
 # Sleeve's own tile, and not something else with that name.
 ours() { [ -f "$1" ] && grep -q "extensions/sleeve/launch.sh" "$1"; }

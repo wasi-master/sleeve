@@ -10,6 +10,7 @@
 #include "scrobble.h"
 #include "stream.h"
 #include "backup.h"
+#include <limits.h>
 #include <signal.h>
 #include <math.h>
 #include <stdlib.h>
@@ -501,7 +502,11 @@ int main(int argc, char **argv)
     if (!strcmp(mode, "scan")) return scan_main();
     if (!strcmp(mode, "genres")) return genres_main(argc > 2 && !strcmp(argv[2], "-v"));
     if (!strcmp(mode, "probe") && argc > 2) return probe_main(argv[2]);
-    if (!strcmp(mode, "tag") && argc > 2) return tags_main(argc, argv);
+    if (!strcmp(mode, "tag") && argc > 2) {
+        static char full[PATH_MAX];   /* a name without its folder would be taken for a server's song */
+        if (realpath(argv[2], full)) argv[2] = full;
+        return tags_main(argc, argv);
+    }
     if (!strcmp(mode, "upload")) return upload_main(argc, argv);
     if (!strcmp(mode, "backup") || !strcmp(mode, "restore")) return backup_main(argc, argv);
     if (!strcmp(mode, "remote")) return remote_main(argc, argv);
