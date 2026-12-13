@@ -12,7 +12,7 @@ You need a jailbroken Kindle on firmware 5.16.3 or newer (kindlehf) and about 40
 
 **With one command**, over SSH or in kterm: `sh install.sh`, next to a zip on the drive or on its own to download.
 
-**With KPM**, the KindleModding package manager: install `sleeve_<version>_kindlehf.kpkg`. Removing the package removes Sleeve but leaves your music, settings and history.
+**With KPM**, the KindleModding package manager. KPM installs from repositories, so `sleeve_<version>_kindlehf.kpkg` first has to be added to one with their `kpm-helper.py`. After that it is `kpm install sleeve`. Removing the package removes Sleeve but leaves your music, settings and history.
 
 **From KOReader.** Unzip `Sleeve-KOReader-plugin.zip` into `koreader/plugins/`, restart KOReader and choose Tools › Install Sleeve music player. The same entry later opens Sleeve and can play, pause, skip, change the volume and set the sleep timer.
 
