@@ -156,9 +156,10 @@ typedef struct {
     char err[200];
     int n;                        /* songs found */
 } OnlineStatus;
-int  online_helper(Server *out);  /* 0 when a helper is set up */
+int  online_helper(void);  /* 0 when a helper is set up */
 /* search: q = the words. radio: id = the song's helper id if it has one,
  * else q = "artist title" for the helper to look up. */
+/* id: "<server key>/<song id>" for a song on a server, or NULL */
 void online_start(int kind, const char *id, const char *q, const char *what);
 void online_status(OnlineStatus *o);
 int  online_results(char (*paths)[300], int max);   /* srv: paths, best first */

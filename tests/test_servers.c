@@ -189,6 +189,38 @@ static void t_plex(void)
     servers_reload();
 }
 
+static void ask_online(int kind, const char *id)
+{
+    OnlineStatus os;
+    online_start(kind, id, "found", "found");
+    for (int i = 0; i < 400; i++) {
+        usleep(50000);
+        online_status(&os);
+        if (!os.busy) break;
+    }
+    CHECK(!os.busy && os.ok && os.n == 1, "%s: %s", kind == ON_SEARCH ? "search" : "radio", os.err);
+}
+
+/* A computer that is off must not stop the next helper from being asked. */
+static void t_several_helpers(void)
+{
+    Server sv[2] = { { .type = SRV_HELPER, .name = "Off", .url = "http://127.0.0.1:1", .user = "a", .token = "t", .salt = "s" },
+                     { .type = SRV_HELPER, .name = "On", .user = "a", .token = "t", .salt = "s" } };
+    snprintf(sv[1].url, sizeof sv[1].url, "http://127.0.0.1:%d", port);
+    servers_save(sv, 2);
+    char key[12], id[40];
+    ask_online(ON_SEARCH, NULL);
+    remote_server_key(&sv[0], key);   /* a song of the one that is off goes by name */
+    snprintf(id, sizeof id, "%s/zz1", key);
+    ask_online(ON_RADIO, id);
+    CHECK(strstr(seen(), "/sleeve/radio") && !strstr(seen(), "id=zz1"), "asked for another helper's song id");
+    remote_server_key(&sv[1], key);
+    snprintf(id, sizeof id, "%s/zz2", key);
+    ask_online(ON_RADIO, id);
+    CHECK(strstr(seen(), "id=zz2") != NULL, "didn't use its own song id");
+    servers_save(NULL, 0);
+}
+
 /* argv: port [helper address and pairing code] */
 static void t_helper(const char *addr, const char *code)
 {
@@ -246,6 +278,9 @@ int main(int argc, char **argv)
     f = fails;
     t_plex();
     printf("%s  Plex\n", fails > f ? "FAIL" : "ok  ");
+    f = fails;
+    t_several_helpers();
+    printf("%s  several helpers, one off\n", fails > f ? "FAIL" : "ok  ");
     f = fails;
     if (argc > 3) { t_helper(argv[2], argv[3]); printf("%s  Sleeve Helper\n", fails > f ? "FAIL" : "ok  "); }
     printf("%d failed\n", fails);

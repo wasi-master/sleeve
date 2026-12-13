@@ -181,7 +181,8 @@ def make_handler(api: Api, web):
                 key = api.settings.get("phone_key") or ""
                 if key and q.get("key") == key:
                     # the address shown on the Kindle: remember it in a cookie and drop it from the bar
-                    rep = Reply("/", status=303, cookie=f"sleeve_key={key}; Path=/; HttpOnly; SameSite=Strict")
+                    # Lax: phones don't send a Strict one back after a link opened from the camera or another app
+                    rep = Reply("/", status=303, cookie=f"sleeve_key={key}; Path=/; HttpOnly; SameSite=Lax")
                 elif key and self.cookie("sleeve_key") == key:
                     if self.command == "POST" and (self.headers.get("Origin") or "") not in ("", f"http://{self.headers.get('Host')}"):
                         rep = Reply(data=b"Changes come only from the settings page.", mime="text/plain", status=403)
@@ -189,7 +190,8 @@ def make_handler(api: Api, web):
                         rep = web.handle(self.command, path, q, body)
                 elif not self.local() or host not in ("localhost", "127.0.0.1", "::1"):
                     # loopback only, and by name too, so a web page can't reach it by DNS rebinding
-                    rep = Reply(data=b"Settings open only on the computer running Sleeve Helper, or on a phone with the key shown on the Kindle.",
+                    rep = Reply(data=b"This link has expired. On the Kindle, open Sign in by phone again and use the new link." if key
+                                else b"Settings open only on the computer running Sleeve Helper.",
                                 mime="text/plain; charset=utf-8", status=403)
                 elif self.command == "POST" and not re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
                                                              self.headers.get("Origin") or "http://localhost"):

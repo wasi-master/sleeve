@@ -89,7 +89,8 @@ int helper_opts(const Server *s, const char *key, int value, HelperOpts *out, ch
     else helper_url(s, u, sizeof u, "settings", NULL);
     cJSON *j = helper_json(u, NULL, err, cap);
     if (!j) {
-        if (!strcmp(err, "Not found")) snprintf(err, (size_t)cap, "Update the helper first");
+        if (!strcmp(err, "Not found"))
+            snprintf(err, (size_t)cap, "%s", local_helper_is(s) ? "Install the new Sleeve Helper on this Kindle" : "Update the helper first");
         return -1;
     }
     const cJSON *it;
@@ -590,7 +591,7 @@ static void *share_thread(void *arg)
         free(txt);
     }
     wifi_ip(ip, sizeof ip);
-    if (!r.err[0] && !key[0]) snprintf(r.err, sizeof r.err, "Update the helper first");
+    if (!r.err[0] && !key[0]) snprintf(r.err, sizeof r.err, "Install the new Sleeve Helper on this Kindle");
     else if (!r.err[0] && !ip[0]) snprintf(r.err, sizeof r.err, "Wi-Fi is off");
     pthread_mutex_lock(&share_mu);
     if (gen == share_gen_) {

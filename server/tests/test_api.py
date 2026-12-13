@@ -166,6 +166,10 @@ def test_phone_reaches_settings_only_with_the_key(tmp_path, monkeypatch):
     jar = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     assert get(base + "/?key=abc234", op) == 200   # redirected to / with the cookie
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", "/?key=abc234", headers={"Host": "kindle.lan"})
+    assert "SameSite=Lax" in c.getresponse().getheader("Set-Cookie")   # Strict is lost when the camera opens the link
     srv.shutdown()
 
 

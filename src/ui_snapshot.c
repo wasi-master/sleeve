@@ -127,7 +127,7 @@ int ui_snapshot(const char *out)
     net_have_ = 1;   /* the offer to search the internet, drawn without a helper */
     snprintf(srch_text, sizeof srch_text, "clair"); search_run(); srch_kb = 0; push(V_SEARCH, 0); snap(out, "search-net-row"); pop();
     net_have_ = -1;
-    if (!online_helper(NULL)) {   /* phase 2: internet search and radio, against a running helper */
+    if (!online_helper()) {   /* phase 2: internet search and radio, against a running helper */
         OnlineStatus os;
         depth_ = 0; push(V_LIBRARY, 0);
         snprintf(srch_text, sizeof srch_text, "daft punk"); net_have_ = -1; srch_kb = 0; search_run(); push(V_SEARCH, 0);

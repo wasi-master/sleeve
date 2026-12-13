@@ -37,6 +37,11 @@ class H(BaseHTTPRequestHandler):
             b = "\n".join(seen).encode()
             return self.send(b)
         seen.append(self.path)
+        if p == "/sleeve/info":
+            return self.send({"app": "sleeve-helper", "name": "Fake helper", "id": "fake"})
+        if p in ("/sleeve/search", "/sleeve/radio"):
+            song = {"id": "n1", "title": "Found", "artist": "X", "album": "A", "albumId": "a"}
+            return self.send({"online": [song], "entry": [song]})
         if p == "/System/Info/Public":
             return self.send({"ServerName": "Fake Jelly"})
         if p.startswith("/Users/"):

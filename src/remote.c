@@ -1120,25 +1120,29 @@ int remote_plex_claim(long long pin_id, Server *out, char *err, int cap)
 /* Internet search and song radio (Sleeve Helper)                          */
 /* ===================================================================== */
 
-int online_helper(Server *out)
+/* The helpers that are on, in the order to ask them: computers first, as they
+ * are faster, then the one on this Kindle. */
+static int online_helpers(Server out[MAX_SERVERS])
 {
     Server sv[MAX_SERVERS];
-    int ns = servers_on(sv, servers_load(sv, MAX_SERVERS)), local = -1;
-    for (int i = 0; i < ns; i++) {
-        if (sv[i].type != SRV_HELPER) continue;
-        if (local_helper_is(&sv[i])) { if (local < 0) local = i; continue; }
-        if (out) *out = sv[i];   /* a computer's helper: faster, and always running */
-        return 0;
-    }
-    if (local >= 0) { if (out) *out = sv[local]; return 0; }
-    return -1;
+    int ns = servers_on(sv, servers_load(sv, MAX_SERVERS)), n = 0;
+    for (int local = 0; local < 2; local++)
+        for (int i = 0; i < ns; i++)
+            if (sv[i].type == SRV_HELPER && local_helper_is(&sv[i]) == local) out[n++] = sv[i];
+    return n;
+}
+
+int online_helper(void)
+{
+    Server sv[MAX_SERVERS];
+    return online_helpers(sv) ? 0 : -1;
 }
 
 static pthread_mutex_t on_mu = PTHREAD_MUTEX_INITIALIZER;
 static OnlineStatus on_;
 static char (*on_paths_)[300];
 static int on_npaths_;
-static struct { int kind; char id[120], q[300]; } on_req_;
+static struct { int kind; char id[160], q[300]; } on_req_;
 
 /* Adds songs to <key>.found.tsv, keeping the newest 400, and returns their
  * paths. Songs already in the library are not written again. */
@@ -1227,43 +1231,67 @@ static void found_covers(const Server *s, const char *key, CoverJob *cv, int ncv
     free(cv);
 }
 
+/* Asks one helper. more: another can be asked after it, so a computer that is
+ * off is given one short try. NULL with err on failure. */
+static cJSON *online_ask(Server *s, int kind, const char *id, const char *q, int more, char *err, int cap)
+{
+    char url[1200], key[12];
+    err[0] = 0;
+    if (local_helper_is(s)) {
+        if (local_helper_ensure(120000)) { snprintf(err, (size_t)cap, "Sleeve Helper didn't start"); return NULL; }
+    } else if (more) {
+        HelperFound h;
+        if (helper_info(base(s), &h, 5, err, cap) < 0 && !helper_refind(s)) return NULL;
+    }
+    remote_server_key(s, key);
+    size_t kl = strlen(key);
+    int own = !strncmp(id, key, kl) && id[kl] == '/';   /* another server's song is looked up by name */
+    cJSON *j = NULL;
+    for (int t = 0; t < 2 && !j; t++) {
+        if (t && !(net_fail_ == NF_UNREACHED && helper_refind(s))) break;
+        if (kind == ON_SEARCH) helper_url(s, url, sizeof url, "search", "q=%s&online=1&count=20", esc(q));
+        else if (own) helper_url(s, url, sizeof url, "radio", "id=%s", esc(id + kl + 1));
+        else helper_url(s, url, sizeof url, "radio", "q=%s", esc(q));
+        j = helper_json(url, NULL, err, cap);
+    }
+    if (j && kind == ON_SEARCH && !cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(j, "online")) &&
+        cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j, "onlineOff"))) {
+        snprintf(err, (size_t)cap, "Online search is off on the helper");
+        cJSON_Delete(j);
+        return NULL;
+    }
+    return j;
+}
+
 static void *online_thread(void *arg)
 {
     (void)arg;
     pthread_mutex_lock(&on_mu);
     int kind = on_req_.kind;
-    char id[120], q[300];
+    char id[160], q[300];
     COPY(id, on_req_.id);
     COPY(q, on_req_.q);
     pthread_mutex_unlock(&on_mu);
 
-    Server s;
-    char err[200] = "", url[1200], key[12];
+    Server all[MAX_SERVERS], s;
+    char err[200] = "No Sleeve Helper is set up", key[12];
     char (*paths)[300] = NULL;
     int n = 0, ok = 0, ncv = 0;
     CoverJob *cv = NULL;
-    if (online_helper(&s)) snprintf(err, sizeof err, "No Sleeve Helper is set up");
-    else if (local_helper_is(&s) && local_helper_ensure(120000)) snprintf(err, sizeof err, "Sleeve Helper didn't start");
-    else {
+    int nh = online_helpers(all);
+    cJSON *j = NULL;
+    for (int i = 0; i < nh && !j; i++) {
+        s = all[i];
+        j = online_ask(&s, kind, id, q, i + 1 < nh, err, sizeof err);
+        if (!j) logmsg("online: %s: %s", s.name, err);
+    }
+    if (j) {
         remote_server_key(&s, key);
         mkdir_p(REMOTE_DIR "/covers");
-        cJSON *j = NULL;
-        for (int t = 0; t < 2 && !j; t++) {
-            if (t && !(net_fail_ == NF_UNREACHED && helper_refind(&s))) break;
-            if (kind == ON_SEARCH) helper_url(&s, url, sizeof url, "search", "q=%s&online=1&count=20", esc(q));
-            else if (id[0]) helper_url(&s, url, sizeof url, "radio", "id=%s", esc(id));
-            else helper_url(&s, url, sizeof url, "radio", "q=%s", esc(q));
-            j = helper_json(url, NULL, err, sizeof err);
-        }
-        if (j) {
-            const cJSON *songs = kind == ON_SEARCH ? cJSON_GetObjectItemCaseSensitive(j, "online")
-                                                   : cJSON_GetObjectItemCaseSensitive(j, "entry");
-            if (kind == ON_SEARCH && !cJSON_GetArraySize(songs) && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(j, "onlineOff")))
-                snprintf(err, sizeof err, "Online search is off on the helper");
-            else if (found_add(&s, key, songs, &paths, &n, &cv, &ncv)) snprintf(err, sizeof err, "Couldn't save what was found");
-            else ok = 1;
-            cJSON_Delete(j);
-        }
+        const cJSON *songs = cJSON_GetObjectItemCaseSensitive(j, kind == ON_SEARCH ? "online" : "entry");
+        if (found_add(&s, key, songs, &paths, &n, &cv, &ncv)) snprintf(err, sizeof err, "Couldn't save what was found");
+        else { ok = 1; err[0] = 0; }
+        cJSON_Delete(j);
     }
     pthread_mutex_lock(&on_mu);
     free(on_paths_);
@@ -1275,7 +1303,6 @@ static void *online_thread(void *arg)
     COPY(on_.err, err);
     on_.gen++;
     pthread_mutex_unlock(&on_mu);
-    if (!ok) logmsg("online: %s", err);
     if (cv) found_covers(&s, key, cv, ncv);
     return NULL;
 }

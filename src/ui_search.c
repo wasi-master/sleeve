@@ -91,7 +91,7 @@ static int sres_cmp(const void *x, const void *y)
 
 static void search_net_append(void)
 {
-    if (net_have_ < 0) net_have_ = !online_helper(NULL);
+    if (net_have_ < 0) net_have_ = !online_helper();
     if (!net_have_ || !srch_text[0]) return;
     int same = !strcmp(net_q_, srch_text);
     int extra = (same ? nnet_ : 0) + 1;

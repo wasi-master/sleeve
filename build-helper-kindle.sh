@@ -1,7 +1,9 @@
 #!/bin/sh
 # The optional on-Kindle Sleeve Helper (about 65 MB): ARM Python from
 # python-build-standalone, QuickJS-NG for yt-dlp's YouTube challenges, and
-# the helper with its pure-Python packages. Output: dist/helper-kindle/.
+# the helper with its pure-Python packages. Output: dist/helper-kindle/, and
+# dist/Sleeve-Helper-for-Kindle.zip to unzip onto the Kindle's drive.
+# ./deploy.sh helper copies it over SSH.
 set -e
 cd "$(dirname "$0")"
 PY_URL=https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.13.18%2B20261211-armv7-unknown-linux-gnueabihf-install_only_stripped.tar.gz
@@ -33,3 +35,7 @@ find $O -name __pycache__ -prune -exec rm -rf {} +
 cp $W/qjs $O/qjs && chmod +x $O/qjs $O/python/bin/python3.13
 cp package/helper-run.sh $O/run.sh && chmod +x $O/run.sh
 du -sh $O
+Z=$PWD/dist/Sleeve-Helper-for-Kindle.zip
+rm -f "$Z"
+(cd dist/helper-kindle && zip -qr -X "$Z" extensions)
+ls -la "$Z"

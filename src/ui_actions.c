@@ -190,7 +190,7 @@ static int long_press(const Hit *h)
         else sheet_item("Keep on this Kindle", SA_KEEP_PL, h->arg, 0);
     }
     if (h->act == A_OPEN_ALBUM && lib->albums[h->arg].remote) sheet_item("Keep offline", SA_KEEP_OFFLINE, h->arg, 0);
-    if (one >= 0 && !online_helper(NULL)) sheet_item("Song radio", SA_RADIO, one, 0);
+    if (one >= 0 && !online_helper()) sheet_item("Song radio", SA_RADIO, one, 0);
     if (h->act == A_OPEN_ALBUM) {
         const Album *al = &lib->albums[h->arg];
         if (is_found_cover(al)) sheet_item("Remove this cover", SA_ART_FORGET, h->arg, 0);
@@ -253,18 +253,12 @@ static enum Present sheet_act(int i)
     case SA_MARK_DELETE: sheet_close(); mark_delete(); return P_UPDATE;
     case SA_RADIO: {
         const Track *t = &lib->tracks[it.arg];
-        Server hs;
-        char key[12], id[120] = "", q[300], what[300];
-        online_helper(&hs);
-        remote_server_key(&hs, key);
-        size_t kl = strlen(key);
-        if (!strncmp(t->path, "srv:", 4) && !strncmp(t->path + 4, key, kl) && t->path[4 + kl] == '/')
-            snprintf(id, sizeof id, "%s", t->path + 5 + kl);
+        char q[300], what[300];
         snprintf(q, sizeof q, "%s %s", track_artist(t), track_title(t));
         snprintf(what, sizeof what, "%s", track_title(t));
         sheet_close();
         net_radio_wanted_ = 1;
-        online_start(ON_RADIO, id, q, what);
+        online_start(ON_RADIO, !strncmp(t->path, "srv:", 4) ? t->path + 4 : NULL, q, what);
         toast("Starting a radio from \xe2\x80\x9c%.60s\xe2\x80\x9d\xe2\x80\xa6", what);
         return P_UPDATE;
     }

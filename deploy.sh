@@ -3,6 +3,7 @@
 # Kindle over SSH (KOReader's SSH server or USBNetwork). The library tile in
 # dist/documents and the on-Kindle helper in dist/helper-kindle are not copied.
 #   KINDLE=root@192.168.0.100 PORT=2222 ./deploy.sh
+#   ./deploy.sh helper          copies only the on-Kindle helper; sign-ins and songs stay
 #   ./deploy.sh back            puts the version before this one back
 # The version it replaces and your settings, queue and history are kept on the
 # Kindle in /mnt/us/.sleeve-backup. Run it with Sleeve closed.
@@ -28,6 +29,27 @@ if [ "$1" = back ]; then
     [ -d $E/sleeve/helper ] || [ ! -d $K/app/helper ] || mv $K/app/helper $E/sleeve/helper
     $E/sleeve/bin/sleeve version"
   echo "Settings and history weren't touched. Their copy is in $K/data."
+  exit 0
+fi
+
+if [ "$1" = helper ]; then
+  H=dist/helper-kindle/extensions/sleeve/helper
+  [ -f $H/run.sh ] || { echo "Run ./build-helper-kindle.sh first." >&2; exit 1; }
+  if [ -n "$(find server/sleeve_helper package/helper-run.sh -type f ! -path '*__pycache__*' -newer $H/run.sh)" ]; then
+    echo "The helper changed since it was built. Run ./build-helper-kindle.sh first." >&2
+    exit 1
+  fi
+  $SSH "[ -d $E/sleeve ] || { echo 'Install Sleeve first' >&2; exit 1; }; rm -rf $E/sleeve/helper.new; mkdir $E/sleeve/helper.new"
+  tar -C $H -cf - . | $SSH "tar -C $E/sleeve/helper.new -xf -"
+  # only swapped once the new one can start; the old one stays if it can't
+  $SSH "set -e
+    cd $E/sleeve
+    LD_LIBRARY_PATH=\$PWD/helper.new/python/lib PYTHONHOME=\$PWD/helper.new/python PYTHONPATH=\$PWD/helper.new/site PYTHONDONTWRITEBYTECODE=1 \
+      helper.new/python/bin/python3.13 -c 'import sleeve_helper.web, sleeve_helper.server, yt_dlp'
+    mkdir -p $K; rm -rf $K/helper
+    [ ! -d helper ] || mv helper $K/helper
+    mv helper.new helper"
+  echo "Done. The one before is in $K/helper on the Kindle."
   exit 0
 fi
 
