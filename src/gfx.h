@@ -7,7 +7,7 @@
 
 typedef struct { int x, y, w, h; } Rect;
 
-extern int W, H;               /* visible screen size in pixels */
+extern int W, H;               /* the page: the screen in pixels, less when text is enlarged */
 
 /* ---- screen ---- */
 int  screen_open(void);
@@ -21,6 +21,7 @@ enum Present {
     P_FLASH,    /* force a full flashing refresh of the whole screen */
 };
 void gfx_present(enum Present kind);
+/* These two take pixels: see gfx_rect_px(). */
 void screen_feedback(Rect r);   /* invert a region on the panel at once (button press) */
 void screen_mark_dirty(Rect r); /* panel no longer matches our copy here; repaint next present */
 void screen_flash(void);   /* full flashing refresh of whatever the framebuffer holds */
@@ -29,7 +30,11 @@ void gfx_snapshot(const char *png_path); /* host build only: writes a PNG of the
 /* ---- color ---- */
 void gray(cairo_t *cr, int v);   /* 0 = ink, 255 = paper */
 void gfx_set_theme(int dark);
-void gfx_set_text_scale(double s);
+void gfx_set_zoom(double z);      /* 1 and up; changes W and H */
+int  gfx_px(double v);            /* page units to pixels on the panel */
+double gfx_unpx(double v);
+Rect gfx_rect_px(Rect r);
+void gfx_paint(cairo_t *cr, cairo_surface_t *s, double x, double y);   /* a surface of gfx_px() size, at a place on the page */
 
 /* ---- text ---- */
 enum Font { F_DISPLAY, F_DISPLAY_IT, F_TEXT, F_INTER, F_INTER_MED, F_INTER_SEMI, F_INTER_BOLD, F_COUNT };

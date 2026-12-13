@@ -26,7 +26,7 @@ typedef struct {
     int crossfade;        /* seconds, 0 = gapless */
     /* display */
     int theme;            /* THEME_* */
-    int text_large;
+    int text_size;        /* an index into text_zoom[] */
     int status_bar;       /* a strip on top with the time, Wi-Fi, Bluetooth, battery, play state and sleep countdown */
     int screen_timeout;   /* minutes until the sleep screen, 0 = never */
     int idle_sleep;       /* the same while nothing plays; the Kindle then suspends */
@@ -49,6 +49,8 @@ enum { THEME_LIGHT, THEME_DARK };
 enum { PROGRESS_SECOND, PROGRESS_10S, PROGRESS_TRACK };
 void settings_reset(void);
 
+#define TEXT_SIZES 4
+extern const double text_zoom[TEXT_SIZES];
 extern Settings cfg;
 void settings_load(void);
 int  settings_save(void);   /* 0 on success */

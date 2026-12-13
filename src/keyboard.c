@@ -208,7 +208,7 @@ static size_t kb_char(const char *s, char *out)   /* copies one UTF-8 character 
 }
 
 /* A bookmark may go without a name; the rest need one. */
-static int kb_ready(void) { return kb_text[0] || TOP.id == KB_MARK || TOP.id == KB_MARK_RENAME; }
+static int kb_ready(void) { return kb_text[0] || TOP.id == KB_MARK || TOP.id == KB_MARK_RENAME || TOP.id >= KB_TAG; }
 
 static const char *kb_enter_label(void)
 {
@@ -217,7 +217,7 @@ static const char *kb_enter_label(void)
     case V_POD_FIND: case V_RAD_FIND: return "Search";
     case V_SRV_ADD: return hlp_step_ == 1 || add_field_ < add_last_ ? "Next" : edit_key_[0] ? "Save" : "Sign in";
     default: return TOP.id == KB_PLAYLIST ? "Create" : TOP.id == KB_MARK_RENAME || TOP.id == KB_SERVER ? "Rename"
-                  : TOP.id >= KB_EQ_HZ && TOP.id <= KB_EQ_Q ? "Set" : "Save";
+                  : TOP.id >= KB_EQ_HZ ? "Set" : "Save";
     }
 }
 
@@ -350,6 +350,8 @@ static void kb_changed(void)
 {
     if (TOP.v == V_SEARCH) { search_run(); TOP.page = 0; }
     if (TOP.v == V_KEYBOARD && !kb_text[0] && !kb_shift) kb_shift = 1;
+    size_t l = strlen(kb_text);   /* a second artist or genre starts with a capital too */
+    if (TOP.v == V_KEYBOARD && TOP.id >= KB_TAG && l > 1 && !strcmp(kb_text + l - 2, "; ") && !kb_shift) kb_shift = 1;
 }
 
 static void kb_type(const char *s)

@@ -74,7 +74,7 @@ static void id3_text_ex(int enc, const uint8_t *p, size_t n, char *out, size_t c
 static void id3_text(int enc, const uint8_t *p, size_t n, char *out, size_t cap) { id3_text_ex(enc, p, n, out, cap, 0); }
 
 /* tags_lyrics() points this at its result while it reads the tags */
-static char **lyr_out;
+static __thread char **lyr_out;   /* the tag editor reads in the background */
 static void lyr_set(const char *s, size_t n)
 {
     if (!lyr_out || *lyr_out || !n) return;

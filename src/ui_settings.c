@@ -9,6 +9,8 @@ enum { PG_ROOT, PG_LIBRARY, PG_SOUND, PG_PLAYBACK, PG_DISPLAY, PG_ADD, PG_STORAG
 static const char *const page_names[NPAGES] = { "Settings", "Library", "Sound", "Playback", "Display", "Add music",
                                                 "Storage", "Spotify Connect", "Scrobbling",
                                                 "About & reset" };
+static const char *const text_names_[TEXT_SIZES] = { "Normal", "Large", "Larger", "Largest" };
+
 typedef struct {
     int header; const char *label; char sub[160]; char value[64];
     int toggle, on, id, arg, stepper, eqblock, balblock;
@@ -245,8 +247,8 @@ static int settings_rows(int page, SRow *r)
         SRow th = { .label = "Theme", .id = SET_THEME };
         snprintf(th.value, sizeof th.value, "%s", cfg.theme == THEME_DARK ? "Dark" : "Light");
         r[n++] = th;
-        SRow tx = { .label = "Larger text", .toggle = 1, .on = cfg.text_large, .id = SET_TEXT };
-        snprintf(tx.sub, sizeof tx.sub, "Bigger text in lists and settings");
+        SRow tx = { .label = "Text size", .id = SET_TEXT };
+        snprintf(tx.value, sizeof tx.value, "%s", text_names_[cfg.text_size]);
         r[n++] = tx;
         SRow sb = { .label = "Status bar", .toggle = 1, .on = cfg.status_bar, .id = SET_STATUS_BAR };
         snprintf(sb.sub, sizeof sb.sub, "Time, Wi-Fi, Bluetooth, battery");
@@ -369,9 +371,9 @@ static enum Present bal_drag(int x, int commit)
 
 /* A fader for the bass shelf, one for each band, and one for the treble
  * shelf. Drag or tap. The bands' places and shapes are set in ui_eq.c. */
-#define EQ_BLOCK_H 570
+#define EQ_BLOCK_H (EQ_LEN + 170)
 #define EQ_TOP 70
-#define EQ_LEN 400
+#define EQ_LEN (W < 1200 ? 260 : 400)   /* leaves room for the heading above it */
 #define EQ_FADERS (cfg.nband + 2)
 static int eq_gain(int k) { return k == 0 ? cfg.bass * 10 : k > cfg.nband ? cfg.treble * 10 : cfg.band[k - 1].gain; }
 static void draw_eq_block(cairo_t *cr, double y)
@@ -643,12 +645,10 @@ static void rmtree_files(const char *dir)
     closedir(d);
 }
 
-static void apply_display(void);
-
 static void apply_display(void)
 {
     gfx_set_theme(cfg.theme == THEME_DARK);
-    gfx_set_text_scale(cfg.text_large ? 1.15 : 1.0);
+    if (gfx_px(1000) != (int)lround(text_zoom[cfg.text_size] * 1000)) { gfx_set_zoom(text_zoom[cfg.text_size]); art_flush(); }
 }
 
 
@@ -736,6 +736,10 @@ static void open_choice(int id)
         }
         break;
     }
+    case SET_TEXT:
+        sheet_open(SH_CHOICE, "Text size", "Bigger text leaves room for less on a page");
+        for (int i = 0; i < TEXT_SIZES; i++) choice_add(text_names_[i], i, cfg.text_size);
+        break;
     case SET_PRESET: open_preset_choice(); break;
     case SET_EQ_LOAD: open_eq_load(); break;
     case SET_EQ_PRE: {
@@ -770,12 +774,14 @@ static void open_choice(int id)
 static enum Present choice_set(int id, int v)
 {
     if (id >= CH_SORT && id < CH_SORT + NTABS) return sort_set(id - CH_SORT, v);
+    if (id >= CH_TAG_FILL && id <= CH_TAG_LEAVE) return tag_choice(id, v);
     if (id >= SET_SRV_ON && id < CH_SORT) return srv_choice_set(id, v);
     switch (id) {
     case SET_START_TAB: cfg.start_tab = v; break;
     case SET_LEVEL: cfg.levelling = v; break;
     case SET_CROSSFADE: cfg.crossfade = v; break;
     case SET_THEME: cfg.theme = v; break;
+    case SET_TEXT: cfg.text_size = v; break;
     case SET_TIMEOUT: cfg.screen_timeout = v; break;
     case SET_IDLE_SLEEP: cfg.idle_sleep = v; break;
     case SET_PROGRESS: cfg.progress_rate = v; break;
@@ -795,7 +801,7 @@ static enum Present choice_set(int id, int v)
     }
     if (settings_save()) toast("Couldn't save settings");
     ipcf("SETTINGS");
-    if (id == SET_THEME) { apply_display(); return P_FLASH; }
+    if (id == SET_THEME || id == SET_TEXT) { apply_display(); return P_FLASH; }
     if (id == SET_POD_SPEED) status_refresh();
     return P_UPDATE;
 }
@@ -817,7 +823,7 @@ static enum Present settings_act(int v, int dir)
     }
     case SET_START_TAB: case SET_LEVEL: case SET_CROSSFADE: case SET_THEME: case SET_TIMEOUT: case SET_IDLE_SLEEP: case SET_PROGRESS:
     case SET_MINLEN: case SET_CACHE_GB: case SET_POD_BACK: case SET_POD_FWD: case SET_POD_SPEED: case SET_SPOT_RATE:
-    case SET_PRESET: case SET_EQ_PRE: case SET_EQ_LOAD:
+    case SET_TEXT: case SET_PRESET: case SET_EQ_PRE: case SET_EQ_LOAD:
         if (!dir) { open_choice(id); return P_UPDATE; }
         break;
     case SET_SPOTIFY: cfg.spotify = !cfg.spotify; break;
@@ -865,7 +871,6 @@ static enum Present settings_act(int v, int dir)
         eq_default(cfg.band, &cfg.nband);
         toast("Sound is flat again");
         break;
-    case SET_TEXT: cfg.text_large = !cfg.text_large; break;
     case SET_STATUS_BAR: cfg.status_bar = !cfg.status_bar; break;
     case SET_RETAG:
         unlink(LIB_CACHE);
@@ -908,7 +913,6 @@ static enum Present settings_act(int v, int dir)
                 id == SET_MONO || id == SET_SOUND_RESET;
     if (sound ? sound_changed() : settings_save()) toast("Couldn't save settings");
     if (!sound) ipcf("SETTINGS");
-    if (id == SET_THEME || id == SET_TEXT) { apply_display(); return P_FLASH; }
     return P_FAST;
 }
 

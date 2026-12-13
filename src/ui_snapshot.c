@@ -51,6 +51,7 @@ int ui_snapshot(const char *out)
     if (screen_open() || fonts_load(getenv("SLEEVE_FONTS") ? getenv("SLEEVE_FONTS") : fonts)) return 1;
     if (getenv("SLEEVE_ICON")) return make_icon(getenv("SLEEVE_ICON"));
     settings_load();
+    if (getenv("SLEEVE_TEXT")) cfg.text_size = CLAMP(atoi(getenv("SLEEVE_TEXT")), 0, TEXT_SIZES - 1);   /* the same screens, bigger */
     apply_display();
     lib_gen_++;
     lib = library_load(NULL, NULL);
@@ -89,6 +90,19 @@ int ui_snapshot(const char *out)
     long_press(&h); snap(out, "sheet-song");
     sheet_act(2); snap(out, "sheet-playlists");
     sheet_close();
+    {   /* the tag editor; nothing is written */
+        Hit ha = { { 0 }, A_OPEN_ALBUM, lib->tracks[library_find(lib, lib->tracks[lib->songs[3]].path)].alb, 1 };
+        long_press(&h);
+        for (int i = 0; i < sheet_.n; i++) if (sheet_.items[i].act == SA_EDIT_TAGS) { sheet_act(i); break; }
+        snap(out, "tags-one"); tag_act(TA_FIELD + TF_ARTIST); snprintf(kb_text, sizeof kb_text, "D"); snap(out, "tags-artist"); pop();
+        tag_set(0, TF_TITLE, "A better title"); snap(out, "tags-changed"); open_tag_cover(); snap(out, "tags-cover"); sheet_close();
+        pop(); snap(out, "tags-leave"); sheet_close(); tags_free(); depth_ = 1;
+        long_press(&ha);
+        for (int i = 0; i < sheet_.n; i++) if (sheet_.items[i].act == SA_EDIT_TAGS) { sheet_act(i); break; }
+        snap(out, "tags-many"); tag_act(TA_FILL); snap(out, "tags-fill"); sheet_close(); tag_fill(TFILL_NAMES); tag_fill(TFILL_NUMBER); toast_[0] = 0;
+        tag_act(TA_SONGS); snap(out, "tags-list"); tag_act(TA_SONG); snap(out, "tags-of-many");
+        ed_.busy = 's'; ed_.part = 0.4; snap(out, "tags-saving"); ed_.busy = 0; tags_free(); depth_ = 1;
+    }
     Hit hp = { { 0 }, A_OPEN_PLAYLIST, own_pl, 1 };
     long_press(&hp); snap(out, "sheet-playlist"); sheet_close();
     depth_ = 0; push(V_LIBRARY, 0); push(V_NOW, 0);
@@ -198,10 +212,10 @@ int ui_snapshot(const char *out)
     depth_ = 0; push(V_LIBRARY, 0); push(V_NOW, 0); open_panel(); snap(out, "panel-now");
     depth_ = 0; push(V_LIBRARY, 0); push(V_INFO, al->tracks[0]); snap(out, "info");
     for (int i = 0; i < lib->ntracks; i++) if (lib->tracks[i].ralbum) { push(V_INFO, i); snap(out, "info-remote"); pop(); break; }
-    cfg.theme = THEME_DARK; cfg.text_large = 1; apply_display();
+    cfg.theme = THEME_DARK; apply_display();
     depth_ = 0; push(V_LIBRARY, 0); tab_ = 0; snap(out, "dark-library"); push(V_NOW, 0); snap(out, "dark-now");
-    depth_ = 0; push(V_LIBRARY, 0); tab_ = 2; snap(out, "large-songs");
-    cfg.theme = THEME_LIGHT; cfg.text_large = 0; apply_display();
+    depth_ = 0; push(V_LIBRARY, 0); tab_ = 2; snap(out, "dark-songs");
+    cfg.theme = THEME_LIGHT; apply_display();
     toast("Added to Evening"); depth_ = 0; push(V_LIBRARY, 0); tab_ = 3; snap(out, "toast");
     depth_ = 0; push(V_EMPTY, 0); snap(out, "empty");
 

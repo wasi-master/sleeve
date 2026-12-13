@@ -10,6 +10,7 @@
 #define SETTINGS_VERSION 1
 
 Settings cfg;
+const double text_zoom[TEXT_SIZES] = { 1, 1.15, 1.3, 1.4 };
 
 static void defaults(void)
 {
@@ -24,7 +25,7 @@ static void defaults(void)
     cfg.eq_pre = EQ_PRE_AUTO;
     eq_default(cfg.band, &cfg.nband);
     cfg.theme = THEME_LIGHT;
-    cfg.text_large = 0;
+    cfg.text_size = 0;
     cfg.status_bar = 0;
     cfg.screen_timeout = 0;
     cfg.idle_sleep = 5;
@@ -76,7 +77,8 @@ void settings_load(void)
         else if (!strcmp(line, "mono")) cfg.mono = !!v;
         else if (!strcmp(line, "crossfade")) cfg.crossfade = clampi(v, 0, 12);
         else if (!strcmp(line, "theme")) cfg.theme = clampi(v, THEME_LIGHT, THEME_DARK);
-        else if (!strcmp(line, "text_large")) cfg.text_large = !!v;
+        else if (!strcmp(line, "text_large")) cfg.text_size = !!v;   /* on or off, before 0.7 */
+        else if (!strcmp(line, "text_size")) cfg.text_size = clampi(v, 0, TEXT_SIZES - 1);
         else if (!strcmp(line, "status_bar")) cfg.status_bar = !!v;
         else if (!strcmp(line, "screen_timeout")) cfg.screen_timeout = clampi(v, 0, 60);
         else if (!strcmp(line, "idle_sleep")) cfg.idle_sleep = clampi(v, 0, 60);
@@ -124,8 +126,8 @@ int settings_save(void)
     eq_write(cfg.band, cfg.nband, bands, sizeof bands);
     fprintf(f, "eq_bands=%s\neq_pre=%d\n", bands, cfg.eq_pre);
     fprintf(f, "status_bar=%d\nidle_sleep=%d\n", cfg.status_bar, cfg.idle_sleep);
-    fprintf(f, "theme=%d\ntext_large=%d\nscreen_timeout=%d\nprogress_rate=%d\nmin_len=%d\ncache_gb=%d\nlookup=%d\n", cfg.theme,
-            cfg.text_large, cfg.screen_timeout, cfg.progress_rate, cfg.min_len, cfg.cache_gb, cfg.lookup);
+    fprintf(f, "theme=%d\ntext_large=%d\ntext_size=%d\nscreen_timeout=%d\nprogress_rate=%d\nmin_len=%d\ncache_gb=%d\nlookup=%d\n", cfg.theme,
+            cfg.text_size > 0, cfg.text_size, cfg.screen_timeout, cfg.progress_rate, cfg.min_len, cfg.cache_gb, cfg.lookup);
     fprintf(f, "pod_autodl=%d\npod_delete_played=%d\npod_skip_back=%d\npod_skip_fwd=%d\npod_speed=%d\n", cfg.pod_autodl,
             cfg.pod_delete_played, cfg.pod_skip_back, cfg.pod_skip_fwd, cfg.pod_speed);
     fprintf(f, "spotify=%d\nspotify_rate=%d\n", cfg.spotify, cfg.spotify_rate);

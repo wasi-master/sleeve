@@ -74,6 +74,11 @@ static const Style T_MINI_S   = { F_INTER, 28, 0, 0 };
 static const Style T_BODY     = { F_INTER, 36, 0, 0 };
 static const Style T_BACK     = { F_INTER_MED, 32, 0, 0 };
 
+/* Pages give sizes in page units; art.c makes covers for the panel. */
+#define art_album(l, a, size) art_album(l, a, gfx_px(size))
+#define art_drawn(k, t, a, size, lab) art_drawn(k, t, a, gfx_px(size), lab)
+#define art_image(f, t, sub, size) art_image(f, t, sub, gfx_px(size))
+
 #define PADX 76
 #define CW (W - 2 * PADX)
 #define MINI_H 176
@@ -222,7 +227,7 @@ static void status_refresh(void)
 /* ===================================================================== */
 
 static int wifi_ok_ = 1;        /* as of the last tick */
-enum View { V_LIBRARY, V_ALBUM, V_ARTIST, V_PLAYLIST, V_GENRE, V_NOW, V_QUEUE, V_EMPTY, V_FOLDER, V_KEYBOARD, V_SEARCH, V_SETTINGS, V_UPLOAD, V_SERVERS, V_SRV_ADD, V_PANEL, V_INFO, V_PODCAST, V_POD_FIND, V_RAD_FIND, V_MARKS, V_EQ };
+enum View { V_LIBRARY, V_ALBUM, V_ARTIST, V_PLAYLIST, V_GENRE, V_NOW, V_QUEUE, V_EMPTY, V_FOLDER, V_KEYBOARD, V_SEARCH, V_SETTINGS, V_UPLOAD, V_SERVERS, V_SRV_ADD, V_PANEL, V_INFO, V_PODCAST, V_POD_FIND, V_RAD_FIND, V_MARKS, V_EQ, V_TAGS };
 typedef struct { int v, id, page; } Frame;
 
 static Library *lib;
@@ -446,7 +451,7 @@ enum SheetAct {
     SA_GOTO_ARTIST, SA_PL_REMOVE, SA_PL_UP, SA_PL_DOWN, SA_Q_NEXT, SA_Q_REMOVE, SA_DELETE_PL,
     SA_DELETE_YES, SA_SLEEP, SA_MORE, SA_OPEN_FOLDER, SA_FILE_INFO, SA_KEEP_OFFLINE, SA_KEEP_PL, SA_UNKEEP_PL, SA_RADIO, SA_CHOICE,
     SA_BT_DEV, SA_BT_NEW, SA_BT_SCAN, SA_BT_POWER, SA_HOME_LIB, SA_HOME_KINDLE, SA_QUIT_ALL,
-    SA_LYR_FIND, SA_LYR_FORGET, SA_ART_FIND, SA_ART_FORGET, SA_MARK_RENAME, SA_MARK_DELETE,
+    SA_LYR_FIND, SA_LYR_FORGET, SA_ART_FIND, SA_ART_FORGET, SA_MARK_RENAME, SA_MARK_DELETE, SA_EDIT_TAGS,
     SA_POD_NEXT, SA_POD_QUEUE, SA_POD_GET, SA_POD_RMDL, SA_POD_PLAYED, SA_POD_ALLPLAYED, SA_POD_UNSUB, SA_RAD_REMOVE,
 };
 typedef struct { char label[96]; int act, arg, on; } SheetItem;
@@ -479,7 +484,8 @@ static void sheet_item(const char *label, int act, int arg, int on)
 
 /* ---------- on-screen keyboard (naming things) ---------- */
 enum { KB_PLAYLIST, KB_MARK, KB_MARK_RENAME, KB_PRESET, KB_SERVER,
-       KB_EQ_HZ, KB_EQ_GAIN, KB_EQ_Q };   /* what V_KEYBOARD names: its frame id */
+       KB_EQ_HZ, KB_EQ_GAIN, KB_EQ_Q,
+       KB_TAG };   /* what V_KEYBOARD names: its frame id */
 static int marks_count(void);
 static int sound_changed(void);
 static int preset_now(char *name, size_t cap);
@@ -491,7 +497,7 @@ static void fmt_hz(char *out, size_t cap, int hz, int unit);
 static void fmt_gain(char *out, size_t cap, int tenths);
 static void open_eq_load(void);
 static enum Present eq_load_pick(int v);
-static char kb_text[120];
+static char kb_text[TF_CAP];
 static int kb_shift = 1;
 static int kb_sym;                   /* the symbols layer */
 static char kb_alt_[64];             /* the accents offered, one after another; empty when none */
@@ -520,6 +526,14 @@ static enum Present bt_sheet_act(int act, int arg);
 static void open_bt_sheet(void);
 #define CH_SORT 1000
 #define CH_BOOK_SPEED 900
+#define CH_TAG_FILL 800
+#define CH_TAG_COVER 801
+#define CH_TAG_LEAVE 802
+static int tags_leaving(void);
+static enum Present tag_choice(int id, int v);
+static int artist_of_album(int a);
+static void draw_tag_suggest(cairo_t *cr, double y);
+static void tag_kb_sub(char *out, size_t cap);
 static int lib_gen_;   /* bumped whenever lib is loaded again */
 static void open_sleep_sheet(void);
 static enum Present keep_offline(int album);
@@ -533,6 +547,7 @@ static void leave_upload(void)
 static void pop(void)
 {
     if (depth_ > 1) {
+        if (TOP.v == V_TAGS && tags_leaving()) return;
         if (TOP.v == V_UPLOAD) leave_upload();
         if (TOP.v == V_SRV_ADD) browse_cancel();   /* no waiting for a code nobody sees */
         if (TOP.v == V_SRV_ADD && hlp_step_ == 4) { local_helper_share(0); hlp_step_ = 0; }
@@ -623,6 +638,7 @@ enum Act {
     A_RAD_HIT, A_RAD_SAVE, A_RAD_CHIP, A_FIND_FIELD, A_FIND_CLEAR, A_SKIP_BACK, A_SKIP_FWD, A_LIVE_FAV, A_SPEED,
     A_MARKS, A_MARK, A_MARK_ADD, A_MARK_SCOPE,   /* bookmarks (ui_marks.c) */
     A_EQ, A_EQ_DOT,   /* the equalizer (ui_eq.c) */
+    A_TAG, A_TAG_PICK, A_TAG_OPEN,   /* the tag editor (ui_tags.c) */
 };
 typedef struct { Rect r; int act, arg, fb; } Hit;
 static Hit hits[200];
@@ -667,6 +683,7 @@ static void draw_pager(cairo_t *cr, int page, int pages)
 {
     if (pages <= 1) return;
     double cx = W / 2.0, cy = PAGER_Y + 48;
+    if (W < 1200 && TOP.v == V_LIBRARY) cx = W - PADX - 47 - 200;   /* clear of the sort menu */
     char t[48];
     snprintf(t, sizeof t, "Page %d of %d", page + 1, pages);
     gray(cr, 0x44);
@@ -701,8 +718,7 @@ static void draw_mini(cairo_t *cr)
     cairo_surface_t *cov = t >= 0 ? art_album(lib, lib->tracks[t].alb, 112) : now_cover(112);
     char ntitle[300] = "", nsub[400] = "";
     if (t < 0) now_text(ntitle, sizeof ntitle, nsub, sizeof nsub);
-    cairo_set_source_surface(cr, cov, PADX, cy - 56);
-    cairo_paint(cr);
+    gfx_paint(cr, cov, PADX, cy - 56);
     gray(cr, 0xff); cairo_set_line_width(cr, 2);
     cairo_rectangle(cr, PADX + 1, cy - 55, 110, 110); cairo_stroke(cr);
 
@@ -736,38 +752,45 @@ static void draw_back(cairo_t *cr, const char *label)
 
 static void cover_at(cairo_t *cr, cairo_surface_t *s, double x, double y, double size, double border)
 {
-    cairo_set_source_surface(cr, s, x, y);
-    cairo_paint(cr);
+    gfx_paint(cr, s, x, y);
     gray(cr, 0);
     cairo_set_line_width(cr, border);
     cairo_rectangle(cr, x + border / 2, y + border / 2, size - border, size - border);
     cairo_stroke(cr);
 }
 
-/* A grid of album covers, 3 x 2 per page. */
+/* A grid of album covers, 3 across: two rows of them, or one where bigger text
+ * leaves no room for a second. */
+static int grid_rows(double top) { return (PAGER_Y + 30 - top) / 2 - 140 >= (CW - 64) / 3 * 0.75 ? 2 : 1; }
+static int grid_per(double top) { return 3 * grid_rows(top); }
 static void draw_album_grid(cairo_t *cr, const int *albums, int n, double top, int page)
 {
-    for (int k = 0; k < 6; k++) {
-        int i = page * 6 + k;
+    int rows = grid_rows(top), per = 3 * rows, cs = (CW - 2 * 32) / 3;
+    cs = MIN(cs, (int)((PAGER_Y + 30 - top) / rows - 140));
+    if (cs < 120) return;
+    double step = (CW - cs) / 2.0;
+    for (int k = 0; k < per; k++) {
+        int i = page * per + k;
         if (i >= n) break;
         Album *al = &lib->albums[albums ? albums[i] : i];
-        double x = PADX + (k % 3) * 384, y = top + (k / 3) * 492;
-        cover_at(cr, art_album(lib, albums ? albums[i] : i, 352), x, y, 352, 2);
+        double x = PADX + (k % 3) * step, y = top + (k / 3) * (cs + 140), tw = step - 32;
+        cover_at(cr, art_album(lib, albums ? albums[i] : i, cs), x, y, cs, 2);
         if (al->remote) {   /* on a server: a small cloud in the corner */
             gray(cr, 0xff);
             cairo_new_sub_path(cr);
-            cairo_arc(cr, x + 352 - 40, y + 352 - 40, 30, 0, 2 * M_PI);
+            cairo_arc(cr, x + cs - 40, y + cs - 40, 30, 0, 2 * M_PI);
             cairo_fill_preserve(cr);
             gray(cr, 0);
             cairo_set_line_width(cr, 2);
             cairo_stroke(cr);
-            ic_cloud(cr, (Icon){ x + 352 - 40, y + 352 - 40, 40 });
+            ic_cloud(cr, (Icon){ x + cs - 40, y + cs - 40, 40 });
         }
+        if (k % 3 == 2) tw = cs + 20;
         gray(cr, 0);
-        text(cr, &T_GRID_T, x, y + 352 + 18 + 30, LEFT, 352, al->title);
+        text(cr, &T_GRID_T, x, y + cs + 18 + 30, LEFT, tw, al->title);
         gray(cr, 0x55);
-        text(cr, &T_GRID_S, x, y + 352 + 18 + 30 + 40, LEFT, 352, al->artist);
-        hit(x, y, 352, 448, A_OPEN_ALBUM, albums ? albums[i] : i, 0);
+        text(cr, &T_GRID_S, x, y + cs + 18 + 30 + 40, LEFT, tw, al->artist);
+        hit(x, y, cs, cs + 96, A_OPEN_ALBUM, albums ? albums[i] : i, 0);
     }
 }
 
@@ -808,14 +831,15 @@ static void row_divider(cairo_t *cr, double y)
 
 static void draw_empty(cairo_t *cr)
 {
-    cairo_surface_t *s = art_drawn(7, "Your music goes here", "Sleeve", 520, 1);
-    cover_at(cr, s, (W - 520) / 2.0, 180, 520, 3);
+    int cs = CLAMP(H - 1140, 120, 520), dy = cs - 520;   /* the rest needs 1140 */
+    cairo_surface_t *s = art_drawn(7, "Your music goes here", "Sleeve", cs, 1);
+    cover_at(cr, s, (W - cs) / 2.0, 180, cs, 3);
     gray(cr, 0);
-    text(cr, &T_H1, W / 2.0, 860, CENTER, CW, "Nothing to play yet");
+    text(cr, &T_H1, W / 2.0, 860 + dy, CENTER, CW, "Nothing to play yet");
     gray(cr, 0x44);
-    int l = text_wrap(cr, &T_BODY, W / 2.0, 950, CW - 80, 52, 4, CENTER,
+    int l = text_wrap(cr, &T_BODY, W / 2.0, 950 + dy, CW - 80, 52, 4, CENTER,
                       "Send some over Wi-Fi, or copy files to the music folder over USB.");
-    double y = 950 + l * 52 + 60;
+    double y = 950 + dy + l * 52 + 60;
     ic_close(cr, (Icon){ W - PADX - 40, 108, 56 });
     hit(W - PADX - 96, 52, 112, 112, A_CLOSE, 0, 1);
     double w1 = 40 + 40 + 14 + text_w(&T_BTN, "Look again") + 40, w2 = 80 + text_w(&T_BTN, "Upload over Wi-Fi");
@@ -1003,7 +1027,10 @@ static void draw_status_bar(cairo_t *cr)
 
 static int sb_on(void) { return cfg.status_bar && TOP.v != V_PANEL; }
 /* hits live in page coordinates; the screen has the strip on top of them */
-static Rect on_screen(Rect r) { if (sb_on()) r.y += SB_H; return r; }
+static Rect on_screen(Rect r) { if (sb_on()) r.y += SB_H; return gfx_rect_px(r); }
+
+/* The quick panel is the Kindle's own, with everything on one page. */
+static double page_zoom(void) { return TOP.v == V_PANEL ? 1 : text_zoom[cfg.text_size]; }
 
 static void render(void)
 {
@@ -1012,7 +1039,12 @@ static void render(void)
     nhits = 0;
     gray(cr, 0xff);
     cairo_paint(cr);
-    if (sleeping_) { draw_sleep(cr); return; }
+    gfx_set_zoom(page_zoom());
+    if (sleeping_) {   /* a picture more than a page: always at its own size */
+        gfx_set_zoom(1);
+        draw_sleep(cr);
+        return;
+    }
     int sb = sb_on();
     if (sb) {   /* every screen lays out in a shorter page below the strip */
         H -= SB_H;
@@ -1035,6 +1067,7 @@ static void render(void)
 #include "ui_sound.c"
 #include "ui_eq.c"
 #include "ui_found.c"
+#include "ui_tags.c"
 
 static void draw_view(cairo_t *cr)
 {
@@ -1048,6 +1081,7 @@ static void draw_view(cairo_t *cr)
     case V_FOLDER: draw_folder(cr); break;
     case V_KEYBOARD: draw_keyboard(cr); break;
     case V_EQ: draw_eq(cr); break;
+    case V_TAGS: draw_tags(cr); break;
     case V_SEARCH: draw_search(cr); break;
     case V_SETTINGS: draw_settings(cr); break;
     case V_UPLOAD: draw_upload(cr); break;
@@ -1329,6 +1363,8 @@ int ui_main(int argc, char **argv)
             }
             if (sleeping_ && sleep_soft_ && e->type == IN_DOWN) { wake_up(); next_tick = now_ms(); down = 0; have_pressed = 0; swallow_up = 1; continue; }
             if (sleeping_) continue;
+            e->x = (int)gfx_unpx(e->x);
+            e->y = (int)gfx_unpx(e->y);
             if (swallow_up) { if (e->type == IN_UP) swallow_up = 0; continue; }   /* the tap that woke it does nothing else */
             if (sb_on()) e->y -= SB_H;   /* touches line up with the shifted page */
             if (e->type == IN_DOWN) {
@@ -1455,6 +1491,7 @@ int ui_main(int argc, char **argv)
             if (!sleeping_ && online_poll()) force = 1;
             if (!sleeping_ && listen_poll()) force = 1;
             if (!sleeping_ && lookup_poll()) force = 1;
+            if (!sleeping_ && tags_poll()) force = 1;
             if (!sleeping_ && lib_reload_if_dirty()) force = 1;
             status_signature(nsig, sizeof nsig);
             if (force || strcmp(nsig, sig)) {
@@ -1463,7 +1500,7 @@ int ui_main(int argc, char **argv)
             }
             int fast = !sleeping_ && ((TOP.v == V_NOW && (S.fetch >= 0 || (S.st == ST_PLAYING && cfg.progress_rate == PROGRESS_SECOND))) ||
                                      TOP.v == V_UPLOAD || TOP.v == V_SERVERS || TOP.v == V_SRV_ADD || on_server_page() || TOP.v == V_PANEL || online_busy() ||
-                                     listen_busy() || lookup_waiting() || (TOP.v == V_NOW && S.live == 2));
+                                     listen_busy() || lookup_waiting() || tags_busy() || (TOP.v == V_NOW && S.live == 2));
             if (redraw_at_ && !sleeping_ && now_ms() >= redraw_at_) {
                 redraw_at_ = 0;
                 if (atoi(fl_saved) > 0) {
@@ -1492,6 +1529,7 @@ int ui_main(int argc, char **argv)
     }
 
     logmsg("ui closing");
+    tags_stop();
     upload_stop();
     lookup_stop();
     download_stop();

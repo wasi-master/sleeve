@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 int W, H;
+static int PW, PH;         /* the panel itself; W and H shrink as text grows */
 
 /* ===================================================================== */
 /* E-ink controller (MediaTek hwtcon, Kindle PW6). Structs follow FBInk's  */
@@ -109,20 +110,20 @@ static void canvas_setup(void);
 #ifdef SLEEVE_HOST
 int screen_open(void)
 {
-    W = 1272; H = 1696; fbstride = W;
-    fbmem = fbmap = xcalloc((size_t)W * H, 1);
+    PW = 1272; PH = 1696; fbstride = PW;
+    fbmem = fbmap = xcalloc((size_t)PW * PH, 1);
     canvas_setup();
-    memset(shown, 0xff, (size_t)W * H);
+    memset(shown, 0xff, (size_t)PW * PH);
     return 0;
 }
 void screen_close(void) {}
 void gfx_snapshot(const char *path)
 {
-    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, W, H);
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, PW, PH);
     uint8_t *d = cairo_image_surface_get_data(s);
     int st = cairo_image_surface_get_stride(s);
-    for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) ((uint32_t *)(d + (size_t)y * st))[x] = 0xff000000u | fbmem[(size_t)y * W + x] * 0x010101u;
+    for (int y = 0; y < PH; y++)
+        for (int x = 0; x < PW; x++) ((uint32_t *)(d + (size_t)y * st))[x] = 0xff000000u | fbmem[(size_t)y * PW + x] * 0x010101u;
     cairo_surface_mark_dirty(s);
     cairo_surface_write_to_png(s, path);
     cairo_surface_destroy(s);
@@ -136,13 +137,13 @@ int screen_open(void)
     struct fb_fix_screeninfo f;
     if (ioctl(fbfd, FBIOGET_VSCREENINFO, &v) || ioctl(fbfd, FBIOGET_FSCREENINFO, &f)) return -1;
     if (v.bits_per_pixel != 8) { logmsg("unsupported bpp %u", v.bits_per_pixel); return -1; }
-    W = v.xres; H = v.yres; fbstride = f.line_length; fbmap_len = f.smem_len;
+    PW = v.xres; PH = v.yres; fbstride = f.line_length; fbmap_len = f.smem_len;
     fbmap = mmap(NULL, fbmap_len, PROT_READ | PROT_WRITE, MAP_SHARED, fbfd, 0);
     if (fbmap == MAP_FAILED) { logmsg("mmap failed"); return -1; }
     fbmem = fbmap + (size_t)v.yoffset * fbstride + v.xoffset;
     canvas_setup();
-    for (int y = 0; y < H; y++) memcpy(shown + (size_t)y * W, fbmem + (size_t)y * fbstride, W);
-    logmsg("screen %dx%d stride %d", W, H, fbstride);
+    for (int y = 0; y < PH; y++) memcpy(shown + (size_t)y * PW, fbmem + (size_t)y * fbstride, PW);
+    logmsg("screen %dx%d stride %d", PW, PH, fbstride);
     return 0;
 }
 
@@ -158,7 +159,7 @@ void screen_close(void)
 
 static void canvas_setup(void)
 {
-    canvas = cairo_image_surface_create(CAIRO_FORMAT_RGB24, W, H);
+    canvas = cairo_image_surface_create(CAIRO_FORMAT_RGB24, PW, PH);
     cr_ = cairo_create(canvas);
     cairo_font_options_t *fo = cairo_font_options_create();
     cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
@@ -167,21 +168,53 @@ static void canvas_setup(void)
     cairo_set_font_options(cr_, fo);
     cairo_font_options_destroy(fo);
 
-    shown = xmalloc((size_t)W * H);
-    next_ = xmalloc((size_t)W * H);
+    shown = xmalloc((size_t)PW * PH);
+    next_ = xmalloc((size_t)PW * PH);
+    W = PW;
+    H = PH;
 }
 
 cairo_t *gfx_cr(void) { return cr_; }
+
+/* Bigger text is everything bigger: pages are laid out on a smaller W x H and
+ * drawn enlarged. */
+static double zoom_ = 1;
+void gfx_set_zoom(double z)
+{
+    zoom_ = z;
+    W = (int)(PW / z);
+    H = (int)(PH / z);
+    cairo_identity_matrix(cr_);
+    cairo_scale(cr_, z, z);
+}
+int gfx_px(double v) { return (int)lround(v * zoom_); }
+double gfx_unpx(double v) { return v / zoom_; }
+Rect gfx_rect_px(Rect r)
+{
+    int x = (int)floor(r.x * zoom_), y = (int)floor(r.y * zoom_);
+    return (Rect){ x, y, (int)ceil((r.x + r.w) * zoom_) - x, (int)ceil((r.y + r.h) * zoom_) - y };
+}
+/* Covers are made at the size they have on the panel, dithered for it: they
+ * go down dot for dot, not enlarged. */
+void gfx_paint(cairo_t *cr, cairo_surface_t *s, double x, double y)
+{
+    cairo_user_to_device(cr, &x, &y);
+    cairo_save(cr);
+    cairo_identity_matrix(cr);
+    cairo_set_source_surface(cr, s, floor(x + 0.5), floor(y + 0.5));
+    cairo_paint(cr);
+    cairo_restore(cr);
+}
 
 static void quantize_canvas(void)
 {
     cairo_surface_flush(canvas);
     const uint8_t *src = cairo_image_surface_get_data(canvas);
     int ss = cairo_image_surface_get_stride(canvas);
-    for (int y = 0; y < H; y++) {
+    for (int y = 0; y < PH; y++) {
         const uint32_t *row = (const uint32_t *)(src + (size_t)y * ss);
-        uint8_t *dst = next_ + (size_t)y * W;
-        for (int x = 0; x < W; x++) {
+        uint8_t *dst = next_ + (size_t)y * PW;
+        for (int x = 0; x < PW; x++) {
             uint32_t p = row[x];
             unsigned r = (p >> 16) & 0xff, g = (p >> 8) & 0xff, b = p & 0xff;
             unsigned l = (r * 77 + g * 150 + b * 29 + 128) >> 8;
@@ -193,8 +226,8 @@ static void quantize_canvas(void)
 static void copy_rect(Rect r)
 {
     for (int y = r.y; y < r.y + r.h; y++) {
-        memcpy(fbmem + (size_t)y * fbstride + r.x, next_ + (size_t)y * W + r.x, r.w);
-        memcpy(shown + (size_t)y * W + r.x, next_ + (size_t)y * W + r.x, r.w);
+        memcpy(fbmem + (size_t)y * fbstride + r.x, next_ + (size_t)y * PW + r.x, r.w);
+        memcpy(shown + (size_t)y * PW + r.x, next_ + (size_t)y * PW + r.x, r.w);
     }
 }
 
@@ -202,8 +235,8 @@ static Rect clip_rect(Rect r)
 {
     if (r.x < 0) { r.w += r.x; r.x = 0; }
     if (r.y < 0) { r.h += r.y; r.y = 0; }
-    if (r.x + r.w > W) r.w = W - r.x;
-    if (r.y + r.h > H) r.h = H - r.y;
+    if (r.x + r.w > PW) r.w = PW - r.x;
+    if (r.y + r.h > PH) r.h = PH - r.y;
     return r;
 }
 
@@ -218,7 +251,7 @@ void screen_feedback(Rect r)
     if (r.w <= 0 || r.h <= 0) return;
     for (int y = r.y; y < r.y + r.h; y++) {
         uint8_t *row = fbmem + (size_t)y * fbstride;
-        for (int x = r.x; x < r.x + r.w; x++) row[x] = 255 - shown[(size_t)y * W + x];
+        for (int x = r.x; x < r.x + r.w; x++) row[x] = 255 - shown[(size_t)y * PW + x];
     }
     epd_update(r, WF_DU, 0, 0);
     screen_mark_dirty(r);
@@ -236,13 +269,13 @@ void gfx_present(enum Present kind)
     int nr = 0;
     Rect cur = { 0, 0, 0, 0 };
     int open_ = 0;
-    for (int by = 0; by < H; by += BAND) {
-        int bh = MIN(BAND, H - by);
-        int x0 = W, x1 = -1;
+    for (int by = 0; by < PH; by += BAND) {
+        int bh = MIN(BAND, PH - by);
+        int x0 = PW, x1 = -1;
         for (int y = by; y < by + bh; y++) {
-            const uint8_t *a = shown + (size_t)y * W, *b = next_ + (size_t)y * W;
-            if (!memcmp(a, b, W)) continue;
-            int l = 0, r = W - 1;
+            const uint8_t *a = shown + (size_t)y * PW, *b = next_ + (size_t)y * PW;
+            if (!memcmp(a, b, PW)) continue;
+            int l = 0, r = PW - 1;
             while (a[l] == b[l]) l++;
             while (a[r] == b[r]) r--;
             if (l < x0) x0 = l;
@@ -272,8 +305,8 @@ void gfx_present(enum Present kind)
     nforced = 0;
 
     if (kind == P_FLASH) {
-        copy_rect((Rect){ 0, 0, W, H });
-        epd_update((Rect){ 0, 0, W, H }, WF_GC16, 1, 1);
+        copy_rect((Rect){ 0, 0, PW, PH });
+        epd_update((Rect){ 0, 0, PW, PH }, WF_GC16, 1, 1);
         nav_count = 0;
         return;
     }
@@ -284,9 +317,9 @@ void gfx_present(enum Present kind)
     if (kind == P_NAV) {
         nav_count++;
         /* Clear ghosting with a flash every few big changes. */
-        if (nav_count >= 6 && area > W * H / 3) {
-            copy_rect((Rect){ 0, 0, W, H });
-            epd_update((Rect){ 0, 0, W, H }, WF_GC16, 1, 0);
+        if (nav_count >= 6 && area > PW * PH / 3) {
+            copy_rect((Rect){ 0, 0, PW, PH });
+            epd_update((Rect){ 0, 0, PW, PH }, WF_GC16, 1, 0);
             nav_count = 0;
             logmsg("present flash %.0f ms", now_ms() - t0);
             return;
@@ -301,13 +334,11 @@ void gfx_present(enum Present kind)
 
 void screen_flash(void)
 {
-    epd_update((Rect){ 0, 0, W, H }, WF_GC16, 1, 1);
+    epd_update((Rect){ 0, 0, PW, PH }, WF_GC16, 1, 1);
 }
 
 static int dark_;
-static double text_scale_ = 1.0;
 void gfx_set_theme(int dark) { dark_ = dark; }
-void gfx_set_text_scale(double s) { text_scale_ = s; }
 /* Every colour goes through here, so the dark theme is one flip. Pictures
  * (covers) are painted from surfaces and keep their own tones. */
 void gray(cairo_t *cr, int v)
@@ -315,12 +346,6 @@ void gray(cairo_t *cr, int v)
     if (dark_) v = 255 - v;
     cairo_set_source_rgb(cr, v / 255.0, v / 255.0, v / 255.0);
 }
-/* Larger text applies to list text (Inter, 26 to 40 px), not headings or keys. */
-static double esize(const Style *st)
-{
-    return text_scale_ != 1.0 && st->font >= F_INTER && st->size >= 26 && st->size <= 40 ? st->size * text_scale_ : st->size;
-}
-
 /* ===================================================================== */
 /* Text                                                                    */
 /* ===================================================================== */
@@ -368,7 +393,7 @@ static Run shape(const Style *st, const char *s, int len)
 {
     Run run = { 0 };
     FT_Face face = shape_faces[st->font];
-    FT_Set_Char_Size(face, 0, (FT_F26Dot6)(esize(st) * 64), 72, 72);
+    FT_Set_Char_Size(face, 0, (FT_F26Dot6)(st->size * 64), 72, 72);
     hb_font_t *hf = hb_ft_font_create(face, NULL);
     hb_buffer_t *buf = hb_buffer_create();
     hb_buffer_add_utf8(buf, s, len, 0, len);
@@ -383,7 +408,7 @@ static Run shape(const Style *st, const char *s, int len)
     hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buf, &n);
     run.g = xmalloc(sizeof(cairo_glyph_t) * (n ? n : 1));
     run.n = n;
-    double pen = 0, track = st->tracking * esize(st);
+    double pen = 0, track = st->tracking * st->size;
     for (unsigned i = 0; i < n; i++) {
         run.g[i].index = info[i].codepoint;
         run.g[i].x = pen + pos[i].x_offset / 64.0;
@@ -401,7 +426,7 @@ static void draw_run(cairo_t *cr, const Style *st, Run *run, double x, double y)
     if (!run->n) return;
     for (unsigned i = 0; i < run->n; i++) { run->g[i].x += x; run->g[i].y += y; }
     cairo_set_font_face(cr, draw_faces[st->font]);
-    cairo_set_font_size(cr, esize(st));
+    cairo_set_font_size(cr, st->size);
     cairo_show_glyphs(cr, run->g, run->n);
 }
 

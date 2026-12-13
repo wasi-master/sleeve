@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define SLEEVE_VERSION "0.6.0"
+#define SLEEVE_VERSION "0.7.0"
 
 /* Where things live on the device. */
 #ifndef MUSIC_DIR
@@ -17,7 +17,9 @@
 #define DATA_DIR    "/mnt/us/.sleeve"          /* hidden: the Kindle indexer skips it */
 #endif
 #define ART_DIR     DATA_DIR "/art"
+#ifndef SOCK_PATH
 #define SOCK_PATH   "/tmp/sleeve.sock"
+#endif
 #define QUEUE_FILE  DATA_DIR "/queue.m3u"      /* written by the UI, read by the daemon */
 #define STATE_FILE  DATA_DIR "/state"
 #define FAV_FILE    DATA_DIR "/favourites.m3u"

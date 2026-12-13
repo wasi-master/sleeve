@@ -276,9 +276,9 @@ static void draw_now(cairo_t *cr)
     char over[64];
     snprintf(over, sizeof over, "PLAYING FROM %s", nk == NK_SPOT ? "SPOTIFY" : ctx_kind);
     gray(cr, 0x55);
-    text(cr, &T_OVERLINE, W / 2.0, 83, CENTER, 760, over);
+    text(cr, &T_OVERLINE, W / 2.0, 83, CENTER, MIN(760, W - 2 * (PADX + 124)), over);
     gray(cr, 0);
-    text(cr, &T_CONTEXT, W / 2.0, 127, CENTER, 760, nk == NK_SPOT ? (S.lname[0] ? S.lname : "Spotify app") : ctx_name[0] ? ctx_name : "Queue");
+    text(cr, &T_CONTEXT, W / 2.0, 127, CENTER, MIN(760, W - 2 * (PADX + 124)), nk == NK_SPOT ? (S.lname[0] ? S.lname : "Spotify app") : ctx_name[0] ? ctx_name : "Queue");
 
     int has_lyr = lyr_load(S.path);
     if (lyrics_on_ && has_lyr) {
@@ -431,23 +431,15 @@ static void draw_now(cairo_t *cr)
             hit(sx - 6, py - 12, segw + 12, 112, A_VOL_SET, (i + 1) * 10, 0);
         }
     } else {
-        int connected = S.bt[0] != 0;
-        const char *label = connected ? S.bt : "No headphones";
-        double tw = MIN(text_w(&T_PILL, label), has_lyr && has_speed(tk) ? 190 : has_lyr || has_speed(tk) ? 300 : 420);
-        double pw = 20 + 44 + 16 + tw + 28;
-        gray(cr, connected ? 0 : 0x88);
-        pill(cr, PADX, py, pw, ph, 0);
-        ic_headphones(cr, (Icon){ PADX + 20 + 22, mid, 44 });
-        gray(cr, connected ? 0 : 0x55);
-        text(cr, &T_PILL, PADX + 20 + 44 + 16, mid + 11, LEFT, tw, label);
-        hit(PADX, py - 12, pw, 112, A_BT, 0, 1);
-
-        double uw = 28 + 44 + 14 + text_w(&T_PILL, "Up next") + 28, ux = W - PADX - uw;
+        double uw = 28 + 44 + 14 + text_w(&T_PILL, "Up next") + 28;
+        int words = CW - uw - 112 * (2 + (has_lyr != 0) + (has_speed(tk) != 0)) - (S.sleep ? 130 : 0) >= 300;
+        if (!words) uw = ph;   /* bigger text: the list sign alone */
+        double ux = W - PADX - uw;
         gray(cr, 0);
         pill(cr, ux, py, uw, ph, 1);
         gray(cr, 0xff);
-        ic_list(cr, (Icon){ ux + 28 + 22, mid, 44 });
-        text(cr, &T_PILL, ux + 28 + 44 + 14, mid + 11, LEFT, 0, "Up next");
+        ic_list(cr, (Icon){ ux + (words ? 50 : ph / 2), mid, 44 });
+        if (words) text(cr, &T_PILL, ux + 28 + 44 + 14, mid + 11, LEFT, 0, "Up next");
         hit(ux, py - 12, uw, 112, A_QUEUE, 0, 1);
         gray(cr, 0);
         ic_volume(cr, (Icon){ ux - 8 - 56, mid, 52 });
@@ -480,6 +472,19 @@ static void draw_now(cairo_t *cr)
             else gray(cr, 0);
             text(cr, &T_QUOTE, lx, mid + 64, CENTER, 0, "\xe2\x80\x9c");
             hit(lx - 56, py - 12, 112, 112, A_LYRICS, 0, 1);
+            lx -= 112;
         }
+        double left = lx + 56;
+        int connected = S.bt[0] != 0;
+        const char *label = connected ? S.bt : "No headphones";
+        /* what the buttons on the right leave: the whole name, a part, or just the picture */
+        double tw = MIN(text_w(&T_PILL, label), left - 12 - PADX - 108);
+        double pw = tw < 90 ? ph : 20 + 44 + 16 + tw + 28;
+        gray(cr, connected ? 0 : 0x88);
+        pill(cr, PADX, py, pw, ph, 0);
+        ic_headphones(cr, (Icon){ PADX + (tw < 90 ? ph / 2 : 42), mid, 44 });
+        gray(cr, connected ? 0 : 0x55);
+        if (tw >= 90) text(cr, &T_PILL, PADX + 20 + 44 + 16, mid + 11, LEFT, tw, label);
+        hit(PADX, py - 12, pw, 112, A_BT, 0, 1);
     }
 }

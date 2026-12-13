@@ -90,7 +90,7 @@ static const char *auto_hint(int kind)
 }
 static IconFn auto_icon(int kind) { return kind == AUTO_MOST ? ic_bars : kind == AUTO_ADDED ? ic_plus : ic_clock; }
 
-static int library_per(int t) { return t == TAB_ALBUMS ? 6 : t == TAB_RECENT ? 1 : LIST_PER; }
+static int library_per(int t) { return t == TAB_ALBUMS ? grid_per(LIST_TOP) : t == TAB_RECENT ? 1 : LIST_PER; }
 
 static void draw_recent(cairo_t *cr)
 {
@@ -169,10 +169,7 @@ static void draw_recent(cairo_t *cr)
         gray(cr, 0x55);
         text(cr, &T_OVERLINE, PADX, y + 30, LEFT, CW, "RECENTLY PLAYED");
         y += 56;
-        int rows = (int)((PAGER_Y + 60 - y) / 492);
-        if (rows < 1) rows = 1;
-        int n = nrecent_albums_ < rows * 3 ? nrecent_albums_ : rows * 3;
-        draw_album_grid(cr, recent_albums_, n, y, 0);
+        draw_album_grid(cr, recent_albums_, nrecent_albums_, y, 0);
     }
 }
 
@@ -336,7 +333,43 @@ static void draw_library(cairo_t *cr)
             if (cfg.tabs & (1u << tab_order[k])) sum += text_w(tab_order[k] == tab_ ? &T_TAB_SM_ON : &T_TAB_SM, tab_names[tab_order[k]]);
         gap = ntab > 1 ? MIN(44, (CW - sum) / (ntab - 1)) : 44;
     }
-    for (int k = 0; k < NTABS; k++) {
+    int from = 0, to = NTABS;
+    if (gap < 14) {   /* bigger text: as many as fit around the open one, the rest behind arrows */
+        small = 0;
+        gap = 40;
+        int at = 0;
+        while (tab_order[at] != tab_) at++;
+        from = at;
+        to = at + 1;
+        double used = text_w(&T_TAB_ON, tab_names[tab_]);
+        for (int more = 1; more; ) {
+            more = 0;
+            for (int side = 0; side < 2; side++) {
+                int k = side ? to : from - 1;
+                while (k >= 0 && k < NTABS && !(cfg.tabs & (1u << tab_order[k]))) k += side ? 1 : -1;
+                if (k < 0 || k >= NTABS) continue;
+                double w = text_w(&T_TAB, tab_names[tab_order[k]]) + gap;
+                if (used + w > CW - 2 * 64) continue;
+                used += w;
+                if (side) to = k + 1; else from = k;
+                more = 1;
+            }
+        }
+        int before = -1, after = -1;
+        for (int k = 0; k < NTABS; k++)
+            if (cfg.tabs & (1u << tab_order[k])) { if (k < from) before = k; else if (k >= to && after < 0) after = k; }
+        gray(cr, 0);
+        if (before >= 0) {
+            ic_chevron_left(cr, (Icon){ PADX + 14, base - 12, 40 });
+            hit(0, 184, PADX + 52, 100, A_TAB, tab_order[before], 0);
+            x += 64;
+        }
+        if (after >= 0) {
+            ic_chevron_right(cr, (Icon){ W - PADX - 14, base - 12, 40 });
+            hit(W - PADX - 52, 184, PADX + 52, 100, A_TAB, tab_order[after], 0);
+        }
+    }
+    for (int k = from; k < to; k++) {
         int i = tab_order[k];
         if (!(cfg.tabs & (1u << i))) continue;
         const Style *st = small ? (i == tab_ ? &T_TAB_SM_ON : &T_TAB_SM) : i == tab_ ? &T_TAB_ON : &T_TAB;
@@ -468,7 +501,8 @@ static void draw_library(cairo_t *cr)
 /* Album / playlist                                                        */
 /* ===================================================================== */
 
-#define TRACKS_TOP 592
+#define HEAD_CS (W < 1000 ? 320 : 400)   /* the cover at the top of a list */
+#define TRACKS_TOP (192 + HEAD_CS)
 #define TRACK_ROW 108
 #define TRACKS_PER ((PAGER_Y - 12 - TRACKS_TOP) / TRACK_ROW)
 
@@ -497,27 +531,27 @@ static void draw_tracklist(cairo_t *cr)
     char over[96];
     if (is_album) {
         Album *al = &lib->albums[f->id];
-        cov = art_album(lib, f->id, 400);
+        cov = art_album(lib, f->id, HEAD_CS);
         title = al->title;
         by = al->artist;
         if (al->year) snprintf(over, sizeof over, "ALBUM \xc2\xb7 %d%s", al->year, al->remote ? " \xc2\xb7 ON A SERVER" : "");
         else snprintf(over, sizeof over, "ALBUM%s", al->remote ? " \xc2\xb7 ON A SERVER" : "");
     } else if (f->v == V_GENRE) {
         Genre *g = &lib->genres[f->id];
-        cov = art_drawn(fnv1a(g->name), g->name, "Genre", 400, 1);
+        cov = art_drawn(fnv1a(g->name), g->name, "Genre", HEAD_CS, 1);
         title = g->name;
         by = NULL;
         snprintf(over, sizeof over, "GENRE");
     } else {
         Playlist *pl = &lib->playlists[f->id];
-        cov = art_drawn(fnv1a(pl->name), pl->name, pl->favourites || pl->autok ? "Sleeve" : "Playlist", 400, 1);
+        cov = art_drawn(fnv1a(pl->name), pl->name, pl->favourites || pl->autok ? "Sleeve" : "Playlist", HEAD_CS, 1);
         title = pl->name;
         by = NULL;
         snprintf(over, sizeof over, "%s", pl->autok ? "AUTOMATIC PLAYLIST" : "PLAYLIST");
     }
-    cover_at(cr, cov, PADX, 152, 400, 3);
+    cover_at(cr, cov, PADX, 152, HEAD_CS, 3);
 
-    double ix = PADX + 456, iw = W - PADX - ix;
+    double ix = PADX + HEAD_CS + 56, iw = W - PADX - ix;
     gray(cr, 0x55);
     text(cr, &T_OVERLINE, ix, 176, LEFT, iw, over);
     gray(cr, 0);
@@ -533,10 +567,10 @@ static void draw_tracklist(cairo_t *cr)
     char meta[96];
     snprintf(meta, sizeof meta, "%d track%s \xc2\xb7 %d min", n, n == 1 ? "" : "s", (int)(total / 60 + 0.5));
     gray(cr, 0x55);
-    text(cr, &T_META, ix, y + 46, LEFT, iw, meta);
+    if (!n || y + 56 <= 152 + HEAD_CS - 96) text(cr, &T_META, ix, y + 46, LEFT, iw, meta);
 
     if (n) {
-        double by0 = 152 + 400 - 96;
+        double by0 = 152 + HEAD_CS - 96;
         gray(cr, 0);
         double pw = 32 + 40 + 14 + text_w(&T_BTN, "Play") + 40;
         pill(cr, ix, by0, pw, 96, 1);
@@ -545,10 +579,12 @@ static void draw_tracklist(cairo_t *cr)
         text(cr, &T_BTN, ix + 32 + 40 + 14, by0 + 59, LEFT, 0, "Play");
         hit(ix, by0, pw, 96, A_PLAY_VIEW, 0, 1);
         double sx = ix + pw + 20, sw = 28 + 40 + 14 + text_w(&T_BTN, "Shuffle") + 36;
+        int room = sx + sw + (is_album && lib->albums[f->id].remote ? 116 : 0) <= W - PADX;
+        if (!room) sw = 96;   /* just the arrows */
         gray(cr, 0);
         pill(cr, sx, by0, sw, 96, 0);
         ic_shuffle(cr, (Icon){ sx + 28 + 20, by0 + 48, 40 });
-        text(cr, &T_BTN, sx + 28 + 40 + 14, by0 + 59, LEFT, 0, "Shuffle");
+        if (room) text(cr, &T_BTN, sx + 28 + 40 + 14, by0 + 59, LEFT, 0, "Shuffle");
         hit(sx, by0, sw, 96, A_SHUFFLE_VIEW, 0, 1);
         if (is_album && lib->albums[f->id].remote) {   /* keep offline: a round download button */
             double kx = sx + sw + 20;
@@ -647,7 +683,7 @@ static void draw_artist(cairo_t *cr)
              ar->ntracks, ar->ntracks == 1 ? "" : "s");
     gray(cr, 0x55);
     text(cr, &T_META, PADX, 152 + 80 + 56, LEFT, CW, sub);
-    int pages = pages_for(ar->nalbums, 6);
+    int pages = pages_for(ar->nalbums, grid_per(340));
     f->page = CLAMP(f->page, 0, pages - 1);
     draw_album_grid(cr, ar->albums, ar->nalbums, 340, f->page);
     draw_pager(cr, f->page, pages);

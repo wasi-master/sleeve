@@ -199,6 +199,7 @@ static int long_press(const Hit *h)
         if (has_found_lyrics(lib->tracks[one].path)) sheet_item("Remove these lyrics", SA_LYR_FORGET, one, 0);
         else if (!own_lyrics(lib->tracks[one].path)) sheet_item("Find lyrics", SA_LYR_FIND, one, 0);
     }
+    if (sheet_.ntracks && tags_editable(sheet_.tracks, sheet_.ntracks)) sheet_item("Edit tags", SA_EDIT_TAGS, 0, 0);
     if (one >= 0) sheet_item("File info", SA_FILE_INFO, one, 0);
     if (!sheet_.n) { sheet_close(); return 0; }
     return 1;
@@ -234,6 +235,14 @@ static enum Present sheet_act(int i)
     case SA_HOME_KINDLE: quit_ = 1; return P_UPDATE;
     case SA_QUIT_ALL: ipcf("QUIT"); quit_ = 1; return P_UPDATE;   /* the music stops too */
     case SA_FILE_INFO: sheet_close(); push(V_INFO, it.arg); return P_NAV;
+    case SA_EDIT_TAGS: {
+        int *t = sheet_.tracks;
+        sheet_.tracks = NULL;
+        sheet_close();
+        open_tags(t, n);
+        free(t);
+        return P_NAV;
+    }
     case SA_KEEP_OFFLINE: sheet_close(); return keep_offline(it.arg);
     case SA_LYR_FIND: sheet_close(); find_lyrics_now(it.arg); return P_UPDATE;
     case SA_LYR_FORGET: sheet_close(); remove_found_lyrics(lib->tracks[it.arg].path); return P_UPDATE;
@@ -448,6 +457,9 @@ static enum Present act(Hit *h, int x)
     case A_SET_EQV: return eq_drag(h->arg, drag_y_, 1);
     case A_SET_BALV: return bal_drag(x, 1);
     case A_EQ: return eq_act(h->arg);
+    case A_TAG: return tag_act(h->arg);
+    case A_TAG_OPEN: { int t = f->id; open_tags(&t, 1); return P_NAV; }
+    case A_TAG_PICK: return tag_pick(h->arg);
     case A_EQ_DOT: return eq_dot(h->arg, x, drag_y_, 1);
     case A_SORT: open_choice(CH_SORT + h->arg); return P_UPDATE;
     case A_RESUME_BOOK: {   /* its album from this file on; the daemon picks up the place */
@@ -470,6 +482,7 @@ static enum Present act(Hit *h, int x)
     case A_KB_DONE: {
         if (f->id != KB_PLAYLIST) {
             if (f->id == KB_SERVER) { if (!srv_named()) return P_UPDATE; }
+            else if (f->id >= KB_TAG) { if (!tag_typed()) return P_UPDATE; }
             else if (f->id >= KB_EQ_HZ && f->id <= KB_EQ_Q) { if (!eq_typed(f->id - KB_EQ_HZ)) return P_UPDATE; }
             else if (f->id == KB_PRESET) preset_named(); else mark_named(f->id == KB_MARK_RENAME);
             pop();

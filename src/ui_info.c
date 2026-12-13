@@ -4,11 +4,14 @@
 /* ===================================================================== */
 
 static int is_found_cover(const Album *al);
+static int tags_editable(const int *t, int n);
 static int has_found_lyrics(const char *path);
 static void draw_info(cairo_t *cr)
 {
     Track *t = &lib->tracks[TOP.id];
     draw_back(cr, "Back");
+    cairo_set_line_width(cr, 2.5);
+    if (tags_editable(&TOP.id, 1)) draw_small_pill(cr, W - PADX, 44, "Edit tags", 0, A_TAG_OPEN, 0);
     gray(cr, 0);
     text(cr, &T_TITLE_SM, PADX, 220, LEFT, CW, track_title(t));
     gray(cr, 0x55);

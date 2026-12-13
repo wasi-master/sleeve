@@ -338,7 +338,7 @@ static double draw_qr(cairo_t *cr, double y, const char *text)
     unsigned char m[QR_MAX * QR_MAX];
     int n = qr_make(text, m);
     if (!n) return y;
-    int q = 560 / n, x0 = (W - q * n) / 2;   /* whole pixels, or a phone struggles */
+    int q = MIN(560 / n, (int)(H - y - 310) / (n + 8)), x0 = (W - q * n) / 2;   /* whole pixels, or a phone struggles */
     cairo_set_source_rgb(cr, 1, 1, 1);   /* not gray(): phones want dark on light in the dark theme too */
     cairo_rectangle(cr, x0 - 4 * q, (int)y, q * (n + 8), q * (n + 8));
     cairo_fill(cr);
@@ -524,6 +524,8 @@ static void draw_helper_add(cairo_t *cr, int busy, int kind, int ok, const char 
     for (int i = 0; i < 6; i++) { shown[i * 2] = hlp_code_[i] ? hlp_code_[i] : '_'; shown[i * 2 + 1] = ' '; }
     shown[11] = 0;
     gray(cr, 0);
+    double ky = H - 40 - 4 * 132;
+    y = MIN(y, ky - 215);
     text(cr, &T_CODE, W / 2.0, y + 150, CENTER, 0, shown);
     y += 200;
     int pairing = busy && kind == RQ_PAIR;
@@ -531,7 +533,7 @@ static void draw_helper_add(cairo_t *cr, int busy, int kind, int ok, const char 
     if (pairing) text(cr, &T_ROW, W / 2.0, y + 20, CENTER, 0, "Connecting\xe2\x80\xa6");
     else if (!ok && err[0] && kind == RQ_PAIR) { gray(cr, 0); text_wrap(cr, &T_META, PADX, y, CW, 40, 2, LEFT, err); }
     /* a number pad: big keys suit fingers and e-ink */
-    double kw = CW / 3.0, kh = 120, ky = H - 40 - 4 * (kh + 12);
+    double kw = CW / 3.0, kh = 120;
     static const char *keys[12] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "delete" };
     for (int k = 0; k < 12; k++) {
         if (!keys[k][0]) continue;
@@ -559,18 +561,21 @@ static void draw_srv_add(cairo_t *cr)
     int editing_srv = edit_key_[0] != 0;
     draw_back(cr, editing_srv ? "Server" : "Servers");
     gray(cr, 0);
-    text(cr, &T_H1, PADX, 232, LEFT, CW, !editing_srv ? "Add a server" : add_last_ ? "Address and account" : "Address");
-    double x = PADX;
+    /* bigger text and the keyboard leave no room for the heading or the button; the keyboard has one */
+    int tight = SR_KB_TOP < 960 && !(add_type_ == SRV_PLEX && add_last_), ty = tight ? SR_KB_TOP > 700 ? 144 : 116 : 290;
+    if (!tight) text(cr, &T_H1, PADX, 232, LEFT, CW, !editing_srv ? "Add a server" : add_last_ ? "Address and account" : "Address");
+    double x = PADX, tp = 64, tg = 16;
+    if (W < 1000) { tp = 50; tg = 10; }
     for (int t = 0; t < SRV_HELPER && !editing_srv; t++) {
-        double w = text_w(&T_BTN, type_short[t]) + 64;
+        double w = text_w(&T_BTN, type_short[t]) + tp;
         gray(cr, 0);
-        pill(cr, x, 290, w, 84, t == add_type_);
+        pill(cr, x, ty, w, 84, t == add_type_);
         gray(cr, t == add_type_ ? 0xff : 0);
-        text(cr, &T_BTN, x + w / 2, 290 + 53, CENTER, 0, type_short[t]);
-        hit(x, 290, w, 84, A_SRV_TYPE, t, 1);
-        x += w + 16;
+        text(cr, &T_BTN, x + w / 2, ty + 53, CENTER, 0, type_short[t]);
+        hit(x, ty, w, 84, A_SRV_TYPE, t, 1);
+        x += w + tg;
     }
-    if (add_type_ == SRV_SUBSONIC && !editing_srv) {
+    if (add_type_ == SRV_SUBSONIC && !editing_srv && !tight) {
         gray(cr, 0x55);
         text(cr, &T_META, PADX, 420, LEFT, CW, "And other Subsonic servers");
     }
@@ -613,9 +618,9 @@ static void draw_srv_add(cairo_t *cr)
 
     static const char *labels[3] = { "ADDRESS", "USERNAME", "PASSWORD" };
     const char *hint = add_type_ == SRV_SUBSONIC ? "192.168.1.20:4533" : "192.168.1.20:8096";
-    int top = editing_srv ? 300 : 450;
+    double top = tight ? ty + 92 + (SR_KB_TOP > 700 ? 20 : 0) : editing_srv ? 300 : 450, step = tight ? MIN(124, (SR_KB_TOP - 10 - top) / (add_last_ + 1)) : 124;
     for (int f = 0; f <= add_last_; f++) {
-        double fy = top + f * 124;
+        double fy = top + f * step;
         gray(cr, 0x55);
         text(cr, &T_OVERLINE, PADX, fy + 26, LEFT, CW, labels[f]);
         char shown[600];
@@ -643,14 +648,21 @@ static void draw_srv_add(cairo_t *cr)
     }
     int signing = busy && (kind == RQ_LOGIN || kind == RQ_CHECK);
     const char *label = signing ? (editing_srv ? "Checking\xe2\x80\xa6" : "Signing in\xe2\x80\xa6") : editing_srv ? "Save" : "Sign in";
-    double bw = text_w(&T_BTN, label) + 80, by = top + (add_last_ + 1) * 124 + 16;
+    double bw = text_w(&T_BTN, label) + 80, by = top + (add_last_ + 1) * step + 16;
     int can = add_text_[0][0] && (!add_last_ || add_text_[1][0]) && !busy;
+    int failed = !busy && !ok && err[0] && (kind == RQ_LOGIN || kind == RQ_CHECK);
+    if (tight) {
+        gray(cr, 0);
+        if (signing || failed) text(cr, &T_META, W - PADX, 108, RIGHT, CW - 240, signing ? label : err);
+        draw_keys(cr);
+        return;
+    }
     gray(cr, can || signing ? 0 : 0xaa);
     pill(cr, W - PADX - bw, by, bw, 96, 1);
     gray(cr, 0xff);
     text(cr, &T_BTN, W - PADX - bw / 2, by + 59, CENTER, 0, label);
     if (can) hit(W - PADX - bw, by, bw, 96, A_SRV_SIGNIN, 0, 1);
-    if (!busy && !ok && err[0] && (kind == RQ_LOGIN || kind == RQ_CHECK)) {
+    if (failed) {
         gray(cr, 0);
         text_wrap(cr, &T_META, PADX, by + 40, CW - bw - 40, 40, 2, LEFT, err);
     }
@@ -884,13 +896,14 @@ static void draw_upload(cairo_t *cr)
     } else {
         static const Style T_ADDR = { F_INTER_BOLD, 84, -0.02, 1 }, T_CODE = { F_DISPLAY, 200, 0.12, 1 };
         gray(cr, 0x55);
-        text(cr, &T_OVERLINE, PADX, y, LEFT, CW, "1  ON A PHONE OR COMPUTER ON THIS WI-FI, TYPE ALL OF");
+        text(cr, &T_OVERLINE, PADX, y, LEFT, CW, W < 1000 ? "1  ON THE SAME WI-FI, TYPE" : "1  ON A PHONE OR COMPUTER ON THIS WI-FI, TYPE ALL OF");
         char addr[96];
         snprintf(addr, sizeof addr, "%s:%d", u.ip, u.port);
         /* "http://" in full: phone browsers try https first for a bare
          * address, and this little server only speaks http */
-        static const Style T_ADDR_SM = { F_INTER_BOLD, 66, -0.02, 1 };
+        static const Style T_ADDR_SM = { F_INTER_BOLD, 66, -0.02, 1 }, T_ADDR_XS = { F_INTER_BOLD, 50, -0.02, 1 };
         const Style *as = text_w(&T_ADDR, "http://") + text_w(&T_ADDR, addr) > CW ? &T_ADDR_SM : &T_ADDR;
+        if (text_w(as, "http://") + text_w(as, addr) > CW) as = &T_ADDR_XS;
         gray(cr, 0x88);
         double sw = text(cr, as, PADX, y + 112, LEFT, 0, "http://");
         gray(cr, 0);

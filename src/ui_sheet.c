@@ -64,6 +64,7 @@ static IconFn sheet_icon(const SheetItem *it)
     case SA_MORE: return ic_more;
     case SA_OPEN_FOLDER: return ic_folder;
     case SA_FILE_INFO: return ic_info;
+    case SA_EDIT_TAGS: return ic_text_size;
     case SA_KEEP_OFFLINE: case SA_KEEP_PL: return ic_download;
     case SA_UNKEEP_PL: return ic_cloud;
     case SA_RADIO: return ic_radio;
@@ -106,7 +107,8 @@ static void draw_sheet(cairo_t *cr)
     hit(0, y0, W, h, A_NONE, 0, 0); /* taps on the sheet's blank parts do nothing */
     double hx = PADX;
     IconFn hic = sheet_.kind != SH_CHOICE ? NULL : sheet_.choice >= CH_SORT ? ic_sliders
-               : sheet_.choice == CH_BOOK_SPEED ? ic_speed : row_icon_id(sheet_.choice);
+               : sheet_.choice == CH_BOOK_SPEED ? ic_speed : sheet_.choice == CH_TAG_COVER ? ic_image
+               : sheet_.choice >= CH_TAG_FILL && sheet_.choice <= CH_TAG_LEAVE ? ic_text_size : row_icon_id(sheet_.choice);
     if (hic) { hic(cr, (Icon){ PADX + 26, y0 + (sheet_.sub[0] ? 82 : 58), 52 }); hx += ROW_IN; }
     text(cr, &T_CONTEXT, hx, y0 + 70, LEFT, CW - 80 - (hx - PADX), sheet_.title);
     if (sheet_.sub[0]) { gray(cr, 0x55); text(cr, &T_META, hx, y0 + 116, LEFT, CW - 80 - (hx - PADX), sheet_.sub); }
@@ -142,20 +144,23 @@ static void draw_toast(cairo_t *cr)
 }
 
 static double mark_new_pos_;
+static const char *const tag_names_[TF_N] = { "Title", "Artist", "Album", "Album artist", "Genre", "Year", "Track", "Disc" };
 #include "keyboard.c"
 
 static void draw_keyboard(cairo_t *cr)
 {
     draw_back(cr, "Cancel");
     hits[nhits - 1].act = A_KB_CANCEL;
-    int kind = TOP.id;
+    int kind = TOP.id, tag = kind >= KB_TAG;
     static const char *const titles[] = { "New playlist", "New bookmark", "Rename bookmark", "New preset", "Rename server",
                                          "Centre", "Amount", "Narrowness" };
     static const char *const go[] = { "Create playlist", "Save bookmark", "Rename", "Save preset", "Rename", "Set", "Set", "Set" };
     gray(cr, 0);
-    text(cr, &T_H1, PADX, 232, LEFT, CW, titles[kind]);
+    text(cr, &T_H1, PADX, 232, LEFT, CW, tag ? tag_names_[kind - KB_TAG] : titles[kind]);
+    const char *done = tag ? "Set" : go[kind];
     char sub[96] = "";
-    if (kind == KB_PLAYLIST) snprintf(sub, sizeof sub, "%d song%s will go in", kb_ntracks, kb_ntracks == 1 ? "" : "s");
+    if (tag) tag_kb_sub(sub, sizeof sub);
+    else if (kind == KB_PLAYLIST) snprintf(sub, sizeof sub, "%d song%s will go in", kb_ntracks, kb_ntracks == 1 ? "" : "s");
     else if (kind == KB_MARK) {
         char at[32];
         fmt_duration(at, sizeof at, mark_new_pos_);
@@ -173,14 +178,19 @@ static void draw_keyboard(cairo_t *cr)
     cairo_rectangle(cr, PADX, fy + 110, CW, 3);
     cairo_fill(cr);
     Style field = { F_DISPLAY_IT, 72, 0, 0 };
-    kb_field(cr, &field, PADX, fy + 86, CW, 1, 0, "Name");
+    kb_field(cr, &field, PADX, fy + 86, CW, 1, 0, tag ? "" : "Name");
     hit(PADX, fy, CW, 120, A_KB_CARET, 0, 0);
     draw_keys(cr);
     /* create */
-    double cw = 40 + text_w(&T_BTN, go[kind]) + 40, cy = fy + 160;
+    double cw = 40 + text_w(&T_BTN, done) + 40, cy = fy + 160;
+    if (cy + 96 > SR_KB_TOP) {   /* bigger text: no room, and the keyboard has the same button */
+        if (tag) draw_tag_suggest(cr, fy + 120);
+        return;
+    }
     gray(cr, kb_ready() ? 0 : 0xaa);
     pill(cr, W - PADX - cw, cy, cw, 96, 1);
     gray(cr, 0xff);
-    text(cr, &T_BTN, W - PADX - cw / 2, cy + 59, CENTER, 0, go[kind]);
+    text(cr, &T_BTN, W - PADX - cw / 2, cy + 59, CENTER, 0, done);
+    if (tag) draw_tag_suggest(cr, cy + 110);
     if (kb_ready()) hit(W - PADX - cw, cy, cw, 96, A_KB_DONE, 0, 1);
 }
